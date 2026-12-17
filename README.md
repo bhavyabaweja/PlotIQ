@@ -1,6 +1,27 @@
 # PlotIQ · Bangkok Development Feasibility
 
-Draw a plot in Bangkok, mark which sides face a road, pick a building type, and PlotIQ shows the rules of **zone ย.9** that apply, the ground and height the rules leave you, and two concept massings with a pass/fail checklist. Everything recalculates live in the browser.
+**Live: https://plotiq-two.vercel.app**
+
+Draw a plot in Bangkok, mark which sides face a road, pick a building type, and PlotIQ shows the rules of **zone ย.9** that apply, the ground and height those rules leave you, and two concept massings in 3D among real surrounding buildings, each with a pass/fail checklist. Everything recalculates live in the browser, with no server.
+
+![Two generated designs on a demo plot](docs/screenshots/01-overview-two-designs.png)
+
+## Features
+- **Any plot shape.** Draw, then drag corners, add or delete them. Concave L, U and 14-corner plots are handled exactly.
+- **Rules that change the geometry.** Setbacks per side, open space around buildings, the 2:1 road height plane and the 6 m fire lane each reshape the buildable space and are drawn as map layers.
+- **Three numbers, never confused:** buildable ground (geometry only), FAR allowance (a ceiling), best generated design (not proven optimal).
+- **Two concept designs** (compact tower, wide low-rise, or a mid-rise alternative) with silhouettes, floor-by-floor tables and a 35-rule checklist in four statuses: pass, fail, requires verification, not applicable.
+- **Click a rule, see it on the map.** Selecting a checklist row highlights the restriction it describes.
+- **Real surroundings.** OpenStreetMap buildings and roads for the Asoke area, heights labelled as OSM-reported, from storeys, or estimated. Existing buildings on the plot can be shown as replaced.
+- **Honest limits.** Zoning is confirmed by the user, never verified. 19 rules that are not modelled are listed, never shown as passed.
+
+| Rule highlight: setback strip | Height envelope | 14-corner stress plot |
+|---|---|---|
+| ![](docs/screenshots/02-rule-highlight-setback.png) | ![](docs/screenshots/03-rule-highlight-height-envelope.png) | ![](docs/screenshots/04-stress-test-14-corners.png) |
+
+| No feasible design (explained) | Empty state |
+|---|---|
+| ![](docs/screenshots/05-no-feasible-design.png) | ![](docs/screenshots/06-empty-state.png) |
 
 > **Zoning limitation.** PlotIQ applies the rules of zone **ย.9 only** and has **no zoning layer**. The user confirms that the plot is in ย.9; the tool never verifies it, and the confirmation is cleared when the plot moves to a new place. No result is ever "compliant", "legal" or "approved". Concept studies only.
 
@@ -46,7 +67,7 @@ Key choices (full list in `docs/DECISION_LOG.md`): local transverse-Mercator fra
 - **199 tests.** Hand-computed rule cases with both sides of each threshold, random-plot property tests, golden Clipper2 failure cases (`tests/golden/`), generator soundness on 60 random concave plots, and deliberately invalid designs that both implementations must reject.
 - **Differential check.** Every design shown has zero failures in the production evaluator and no disagreement with the independent validator.
 - **Mutation checks** run by hand: changing a threshold (hotel gate, EIA units, frontage, fire lane, S14, O7, FAR, setback distances, 23 m) makes tests fail.
-- **Browser checks** (Chrome, 1366×768, 1440×900, 1600×1000; dev server and production build): rapid input, building-type changes, design switching, impossible plots, validation, accessibility scan (axe-core). Screenshots in `docs/screenshots-m7/`.
+- **Browser checks** (Chrome, 1366×768, 1440×900, 1600×1000; dev server and production build): rapid input, building-type changes, design switching, impossible plots, validation, accessibility scan (axe-core). Screenshots in `docs/screenshots/`. The same scenarios were repeated against the public deployment.
 - **Not tested:** Firefox, Safari, touch devices, screen readers, hand-dragging Terra Draw corners (simulated events only).
 
 ## Regulatory sources

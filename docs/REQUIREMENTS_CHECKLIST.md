@@ -1,6 +1,6 @@
 # Requirement-by-requirement review (M7)
 
-Brief as recorded at the start of the assignment. Status: **Works** (demonstrated), **Partial** (works with a stated gap), **Unverified** (cannot be shown from here). Evidence points to tests (`tests/…`), docs or screenshots (`docs/screenshots-m7/`).
+Brief as recorded at the start of the assignment. Status: **Works** (demonstrated), **Partial** (works with a stated gap), **Unverified** (cannot be shown from here). Evidence points to tests (`tests/…`), docs or screenshots (`docs/screenshots/`).
 
 | # | Requirement | Status | Evidence and gaps |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Brief as recorded at the start of the assignment. Status: **Works** (demonstrate
 | 12 | Plot in 3D among real surrounding buildings and roads | **Partial** | 777 OSM buildings and 403 roads for the Asoke box only; heights: 53 OSM-reported, 263 from storeys, 461 estimated, shown in three muted shades. Outside the box nothing is drawn. Existing buildings on the plot can be shown as "replaced". |
 | 13 | Live updates, no reload | **Works** | Web Worker, 90 ms debounce, stale answers discarded (`protocol.test.ts`, browser test A: 30 edits became 1 request). Typical 30–400 ms; the 14-corner stress plot took 0.3 s in Node and about 3 s in headless Chrome under software rendering. |
 | 14 | Smooth and client-ready | **Partial** | Professional layout, loading, empty, error and recalculating states, keyboard operable, axe-core scan clean after fixes. Judged visually at 1366×768, 1440×900, 1600×1000 in Chrome only. **Unverified:** Firefox, Safari, touch, screen readers, GPU-less machines. |
-| 15 | Live public link | **Pending** | Deployment needs the owner's Vercel login (`vercel login`). |
+| 15 | Live public link | **Works** | https://plotiq-two.vercel.app, no authentication; rapid input, type changes, design switching, impossible plots and validation re-run against it. |
 | 16 | Repository | **Pending** | Local git history (milestone commits); no remote configured. |
 | 17 | One-pager, transcripts, setup answers, best project, about you | **Pending, the candidate's own** | Not written by the agent. This session's transcript is Part 4 material. |
 

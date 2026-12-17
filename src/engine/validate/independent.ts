@@ -6,7 +6,7 @@
 //   distance     = exact segment-to-segment distance of every ring edge to every plot edge
 //   2:1 envelope = the limit is linear in position, so its minimum over a polygon is at a vertex (exact)
 // Only the plain data types are shared with the production code.
-import type { Design, EdgeSpec, Plot, Status } from '../model/types';
+import type { Design, EdgeSpec, Facts, Plot, Status } from '../model/types';
 
 type P = [number, number];
 export interface IndependentCheck { key: string; status: Status; measured?: number }
@@ -125,7 +125,62 @@ export function sweepArea(polys: P[][], pick: (inside: boolean[]) => boolean): n
   return area;
 }
 
-export function validateIndependently(plot: Plot, design: Design, share: 'residential' | 'non-residential' = design.type === 'office' ? 'non-residential' : 'residential'): IndependentCheck[] {
+// ---- M4 helpers: different methods from production (interval arithmetic, half-plane clipping, exact distances)
+
+/** Parameters t in the real line where point a + t(b-a) is within d of segment c-e: exact, from the three distance regimes. */
+function nearIntervals(a: P, b: P, c: P, e: P, d: number): [number, number][] {
+  const vx = b[0] - a[0], vy = b[1] - a[1], wx = e[0] - c[0], wy = e[1] - c[1], L2 = wx * wx + wy * wy;
+  const res: [number, number][] = [];
+  const add = (lo: number, hi: number) => { if (hi > lo) res.push([lo, hi]); };
+  const quad = (q: P, lo: number, hi: number) => {
+    const px = a[0] - q[0], py = a[1] - q[1];
+    const A = vx * vx + vy * vy, B = 2 * (px * vx + py * vy), C = px * px + py * py - d * d, D = B * B - 4 * A * C;
+    if (A === 0 || D <= 0) return;
+    const s = Math.sqrt(D);
+    add(Math.max(lo, (-B - s) / (2 * A)), Math.min(hi, (B * -1 + s) / (2 * A)));
+  };
+  if (L2 === 0) { quad(c, -Infinity, Infinity); return res; }
+  const u0 = ((a[0] - c[0]) * wx + (a[1] - c[1]) * wy) / L2, u1 = (vx * wx + vy * wy) / L2;
+  const range = (ulo: number, uhi: number): [number, number] => {
+    if (Math.abs(u1) < 1e-15) return u0 >= ulo && u0 <= uhi ? [-Infinity, Infinity] : [1, 0];
+    const t1 = (ulo - u0) / u1, t2 = (uhi - u0) / u1;
+    return [Math.min(t1, t2), Math.max(t1, t2)];
+  };
+  const [cLo, cHi] = range(-Infinity, 0); quad(c, cLo, cHi);
+  const [eLo, eHi] = range(1, Infinity); quad(e, eLo, eHi);
+  const [mLo, mHi] = range(0, 1);
+  const k0 = wx * (a[1] - c[1]) - wy * (a[0] - c[0]), k1 = wx * vy - wy * vx, dl = d * Math.sqrt(L2);
+  if (Math.abs(k1) < 1e-15) { if (Math.abs(k0) < dl) add(mLo, mHi); }
+  else { const t1 = (-dl - k0) / k1, t2 = (dl - k0) / k1; add(Math.max(mLo, Math.min(t1, t2)), Math.min(mHi, Math.max(t1, t2))); }
+  return res;
+}
+/** Longest stretch (m) of segment a-b whose points are all at least d from every ring. */
+function longestFreeStretch(a: P, b: P, rings: P[][], d: number): number {
+  const blocked: [number, number][] = [];
+  for (const r of rings) for (let i = 0; i < r.length; i++) for (const [lo, hi] of nearIntervals(a, b, r[i], r[(i + 1) % r.length], d)) blocked.push([Math.max(0, lo), Math.min(1, hi)]);
+  blocked.sort((p, q) => p[0] - q[0]);
+  let best = 0, cursor = 0;
+  for (const [lo, hi] of blocked) { if (hi <= lo) continue; best = Math.max(best, lo - cursor); cursor = Math.max(cursor, hi); }
+  best = Math.max(best, 1 - cursor);
+  return best * Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+/** Extent along edge a-b of the parts of the rings within `depth` of it: Sutherland-Hodgman clip against the half-plane t <= depth. */
+function lineExtent(a: P, b: P, rings: P[][], depth: number): number {
+  depth += 0.001; // "within 20 m" is inclusive
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+  const f = (p: P) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / len;
+  let lo = Infinity, hi = -Infinity;
+  const take = (p: P) => { const s = p[0] * ux + p[1] * uy; lo = Math.min(lo, s); hi = Math.max(hi, s); };
+  for (const r of rings) for (let i = 0; i < r.length; i++) {
+    const c = r[i], n = r[(i + 1) % r.length], fc = f(c), fn = f(n);
+    if (fc <= depth) take(c);
+    if ((fc <= depth) !== (fn <= depth)) { const t = (depth - fc) / (fn - fc); take([c[0] + t * (n[0] - c[0]), c[1] + t * (n[1] - c[1])]); }
+  }
+  return hi > lo ? hi - lo : 0;
+}
+const minDistToPlot = (r: P[], plot: P[]) => { let m = Infinity; for (let i = 0; i < plot.length; i++) m = Math.min(m, ringToSeg(r, plot[i], plot[(i + 1) % plot.length])); return m; };
+
+export function validateIndependently(plot: Plot, design: Design, share: 'residential' | 'non-residential' = design.type === 'office' ? 'non-residential' : 'residential', facts: Facts = {}): IndependentCheck[] {
   const out: IndependentCheck[] = [];
   const ring = plot.ring as P[];
   const A = Math.abs(shoelace(ring));
@@ -204,13 +259,67 @@ export function validateIndependently(plot: Plot, design: Design, share: 'reside
       }
       out.push({ key: `H1|${b.id}`, status: worst >= -0.001 ? 'pass' : 'fail', measured: worst });
     }
+    // ---- M4 per-building checks (own implementations)
+    const bRings = b.floors.flatMap((f) => f.rings as P[][]);
+    const perim = ring.reduce((s, p, i) => s + Math.hypot(ring[(i + 1) % ring.length][0] - p[0], ring[(i + 1) % ring.length][1] - p[1]), 0);
+    if (regimeH) {
+      const rowNeed = tot > 30000 ? 18 : 10;
+      const cands = roads.filter(({ e, i }) => (e.rowM ?? 0) >= rowNeed && Math.hypot(ring[(i + 1) % ring.length][0] - ring[i][0], ring[(i + 1) % ring.length][1] - ring[i][1]) >= 12 - 0.0005);
+      out.push({ key: `S10:frontage|${b.id}`, status: cands.length ? 'pass' : 'fail' });
+      const second = facts.secondRoadRowM;
+      out.push({ key: `S10:continuity|${b.id}`, status: facts.continuousToSecondRoad === true ? (second !== undefined && second < rowNeed ? 'fail' : 'requires_verification') : facts.continuousToSecondRoad === false ? 'fail' : 'requires_verification' });
+      if (cands.length) {
+        let best = 0;
+        for (const { i } of cands) best = Math.max(best, longestFreeStretch(ring[i], ring[(i + 1) % ring.length], bRings, 6 - 0.0005));
+        out.push({ key: `S18|${b.id}`, status: best >= 12 - 0.005 ? 'pass' : 'fail', measured: best });
+      } else out.push({ key: `S18|${b.id}`, status: 'not_applicable' });
+      out.push({ key: `S11|${b.id}`, status: tot <= 10 * A + 1e-9 ? 'pass' : 'fail' });
+      out.push({ key: `E8|${b.id}`, status: 'requires_verification' });
+    }
+    if (roads.length) {
+      let best = 0;
+      for (const { i } of roads) best = Math.max(best, lineExtent(ring[i], ring[(i + 1) % ring.length], bRings, 20));
+      out.push({ key: `S14|${b.id}`, status: best > perim / 8 + 1e-9 ? 'pass' : 'fail', measured: best });
+    }
+    { const need = top > 15 ? 2 : 1; let m = Infinity; for (const r of bRings) m = Math.min(m, minDistToPlot(r, ring)); out.push({ key: `O7|${b.id}`, status: m >= need - 0.0005 ? 'pass' : 'fail', measured: m }); }
   }
+  // ---- M4 design-level checks
+  const roadsAll = plot.edges.filter((e) => e.role === 'road');
+  const unitsOf = design.type === 'condo' ? Math.floor((0.8 * G) / 35) : design.type === 'hotel' ? Math.floor((0.65 * G) / 32) : 0;
+  const nb = (v: number, lim: number, pct: number) => v < lim && v >= lim * (1 - pct / 100);
+  if (design.type === 'hotel') {
+    if (unitsOf <= 80) out.push({ key: 'Z4', status: unitsOf >= 72 ? 'requires_verification' : 'pass' });
+    else out.push({ key: 'Z4', status: facts.stationWithin500m === false && facts.roadNetworkQualifies === false ? 'fail' : 'requires_verification' });
+  }
+  if (design.type === 'office') out.push({ key: 'Z6', status: G <= 10000 + 1e-9 ? 'pass' : 'requires_verification' });
+  if (design.type === 'condo' || design.type === 'hotel') {
+    const trig = unitsOf >= 80 || G >= 4000, near = nb(unitsOf, 80, 10) || nb(G, 4000, 15);
+    out.push({ key: design.type === 'condo' ? 'E1' : 'E2', status: trig || near ? 'requires_verification' : 'pass' });
+  }
+  out.push({ key: 'S13', status: roadsAll.length ? 'not_applicable' : 'requires_verification' });
+  const hB = design.buildings.filter((b) => { const dk = Math.max(0, ...b.floors.map((f) => f.z1M)); let t = 0, m = 0; for (const f of b.floors) { const a = f.rings.reduce((s, r) => s + Math.abs(shoelace(r as P[])), 0); t += a; m = Math.max(m, a); } return Math.round(dk * 1000) >= 23000 || t >= 10000 - 1e-9 || m >= 10000 - 1e-9; });
+  if (hB.length) {
+    let m = Infinity;
+    for (const b of hB) for (const f of b.floors) for (const r of f.rings as P[][]) m = Math.min(m, minDistToPlot(r, ring));
+    out.push({ key: 'S9', status: m >= 6 - 0.0005 ? 'requires_verification' : 'fail', measured: m });
+  }
+  // O7 between separate masses (rings of one floor, or different buildings)
+  const masses = design.buildings.flatMap((b) => { const top = Math.max(0, ...b.floors.map((f) => f.z1M)) + design.parapetM; return b.floors.flatMap((f) => (f.rings as P[][]).map((r) => ({ b: b.id, level: f.level, r, top }))); });
+  let gap = Infinity, gapTop = 0;
+  for (let i = 0; i < masses.length; i++) for (let j = i + 1; j < masses.length; j++) {
+    if (masses[i].b === masses[j].b && masses[i].level !== masses[j].level) continue;
+    let d = Infinity;
+    for (let a = 0; a < masses[i].r.length; a++) d = Math.min(d, ringToSeg(masses[j].r, masses[i].r[a], masses[i].r[(a + 1) % masses[i].r.length]));
+    if (d < gap) { gap = d; gapTop = Math.max(masses[i].top, masses[j].top); }
+  }
+  if (gap < Infinity) { out.push({ key: 'O7:between-buildings', status: gap >= (gapTop > 15 ? 2 : 1) - 0.0005 ? 'pass' : 'fail', measured: gap }); out.push({ key: 'S7', status: 'requires_verification' }); } else out.push({ key: 'S7', status: 'not_applicable' });
   return out;
 }
 
+
 /** Compare the validator with a production report. Returns human-readable disagreements (empty = agree). */
-export function disagreements(report: { checks: { ruleId: string; status: Status; buildingId?: string; edge?: number }[] }, indep: IndependentCheck[]): string[] {
-  const prodKey = (c: { ruleId: string; buildingId?: string; edge?: number }) => (c.edge !== undefined ? `${c.ruleId}|${c.buildingId}|${c.edge}` : c.ruleId === 'H1' && c.buildingId ? `H1|${c.buildingId}` : c.ruleId);
+export function disagreements(report: { checks: { ruleId: string; part?: string; status: Status; buildingId?: string; edge?: number }[] }, indep: IndependentCheck[]): string[] {
+  const prodKey = (c: { ruleId: string; part?: string; buildingId?: string; edge?: number }) => [c.ruleId + (c.part ? ':' + c.part : ''), c.buildingId, c.edge].filter((x) => x !== undefined).join('|');
   const prod = new Map(report.checks.map((c) => [prodKey(c), c.status]));
   const diffs: string[] = [];
   for (const i of indep) {

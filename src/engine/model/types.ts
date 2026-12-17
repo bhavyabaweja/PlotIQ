@@ -43,8 +43,27 @@ export interface Design {
   parapetM: number;
 }
 
+/**
+ * Facts only the user can supply. Each is optional; unknown means "requires verification", never an assumed pass.
+ * Nothing here is verified by the tool (D-24).
+ */
+export interface Facts {
+  /** Z7: a plot side on a road of the required tier, continuous to the paired road, within the tier distance. */
+  roadNetworkQualifies?: boolean;
+  /** Z4/Z8: plot within 500 m of a mass-transit station platform. */
+  stationWithin500m?: boolean;
+  /** S10: the frontage road is continuous to a second public road. */
+  continuousToSecondRoad?: boolean;
+  /** S10: right-of-way of that second road (m). */
+  secondRoadRowM?: number;
+  /** E3: near a river, the sea, or a national or historical park. */
+  nearRiverOrPark?: boolean;
+}
+
 export interface CheckResult {
   ruleId: string;
+  /** Distinguishes separately reported parts of one rule, e.g. S10 'frontage' and 'continuity'. */
+  part?: string;
   title: string;
   status: Status;
   message: string;

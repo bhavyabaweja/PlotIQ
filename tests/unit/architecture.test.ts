@@ -53,8 +53,8 @@ describe('every rule is linked to the regulatory matrix (D-14)', () => {
   });
   it('unassessed rules are listed, never silently passed', () => {
     const rep = evaluateDesign(plotOf(rect(0, 0, 40, 30), [road(12), NB, NB, NB]), ZONE_OK, designOf('condo', []));
-    expect(rep.notAssessed).toContain('S9'); expect(rep.notAssessed).toContain('N1');
-    expect(rep.checks.some((c) => c.ruleId === 'S9')).toBe(false);
+    expect(rep.notAssessed).toContain('Z13'); expect(rep.notAssessed).toContain('N1');
+    expect(rep.checks.some((c) => c.ruleId === 'Z13')).toBe(false);
   });
   it('every matrix row marked as matrix-class "N" stays out of the implemented set', () => {
     for (const n of NOT_MODELLED) expect(IMPLEMENTED[n]).toBeUndefined();

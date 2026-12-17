@@ -5,7 +5,8 @@ import { a2ToM2, CONTAIN_TOL_M, EPS_M, geqScaled, OVERLAP_TOL_M2, ringA2 } from 
 import { validatePlot } from './geo/polygon';
 import { difference, intersect, regionA2, regionOf, unionAll } from './geo/region';
 import { limitAt, envelopePlanes } from './envelope/envelope';
-import type { BuildingClass, CheckResult, Design, Plot, Status, ZoneState } from './model/types';
+import type { BuildingClass, CheckResult, Design, Facts, Plot, Status, ZoneState } from './model/types';
+import { m4Checks } from './rules/m4';
 import { classifyDesign } from './rules/classify';
 import { cite, NOT_MODELLED, PENDING } from './rules/registry';
 import { edgeRequirements } from './rules/setbacks';
@@ -46,7 +47,7 @@ function reachOutsideM(ring: Plot['ring'], plot: Plot, plotRegion: ReturnType<ty
   return reach;
 }
 
-export function evaluateDesign(plot: Plot, zone: ZoneState, design: Design): Report {
+export function evaluateDesign(plot: Plot, zone: ZoneState, design: Design, facts: Facts = {}): Report {
   const checks: CheckResult[] = [];
   const classes = classifyDesign(design);
   const plotRegion = regionOf(plot.ring);
@@ -145,6 +146,10 @@ export function evaluateDesign(plot: Plot, zone: ZoneState, design: Design): Rep
     checks.push(mk('H1', worst >= -HEIGHT_EPS_M ? 'pass' : 'fail', `building ${b.id}: tightest point is ${round3(worst)} m ${worst >= 0 ? 'below' : 'above'} the 2:1 limit, at ${where} (parapet ${design.parapetM} m counted). Limit is the minimum over ${planes.length} road edge(s).`, { measured: round3(worst), limit: 0, unit: 'm slack', buildingId: b.id }));
   }
   checks.push(mk('H8', planes.length > 1 ? 'requires_verification' : 'not_applicable', planes.length > 1 ? 'more than one road edge: the stricter (minimum) limit is used; the wider-road permissions of MR 55 ข้อ ๔๕-๔๖ are not applied' : 'single road edge'));
+
+  // ---- M4 rules (use gates, fire lane, frontage, EIA, permeable capacity)
+  const m4 = m4Checks({ plot, zone, design, facts, classes, A2, G2, O2 });
+  checks.push(...m4.checks);
 
   // ---- zoning label: user-confirmed, never verified
   checks.push(mk('Z2', 'requires_verification', zone.confirmation === 'user-confirmed' ? `zone ย.9${zone.subArea ? ` (${zone.subArea})` : ''} confirmed by the user; not independently verified by this tool` : 'zone ย.9 is assumed and has not been confirmed by the user'));

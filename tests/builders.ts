@@ -21,3 +21,17 @@ export function prism(id: string, rings: Pt[][], n: number, h = 3.2): Building {
 export function designOf(type: BuildingType, buildings: Building[], parapetM = 1.1, id = 'd'): Design {
   return { id, name: id, type, buildings, parapetM };
 }
+
+import { expect } from 'vitest';
+import { evaluateDesign } from '../src/engine/evaluate';
+import { disagreements, validateIndependently } from '../src/engine/validate/independent';
+import type { CheckResult, Facts } from '../src/engine/model/types';
+
+/** Evaluate with production and with the independent validator, and require that they agree on every check the validator makes. */
+export function runBoth(plot: Plot, d: Design, facts: Facts = {}, zone: ZoneState = ZONE_OK) {
+  const rep = evaluateDesign(plot, zone, d, facts);
+  expect(disagreements(rep, validateIndependently(plot, d, undefined, facts)), 'production and independent validator disagree').toEqual([]);
+  return rep;
+}
+export const pick = (checks: CheckResult[], id: string, extra: Partial<CheckResult> = {}) =>
+  checks.find((c) => c.ruleId === id && Object.entries(extra).every(([k, v]) => (c as unknown as Record<string, unknown>)[k] === v));

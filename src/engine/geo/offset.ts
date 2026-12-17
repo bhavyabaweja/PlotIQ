@@ -11,8 +11,8 @@ const CIRCUMSCRIBE_GAP_M = 0.0005;
  * (Clipper2-js ClipperOffset was replaced here: it emits an occasional arc vertex ~7 cm inside the radius, found by the
  * independent distance check, see D-26.)
  */
-export function capsule(a: Pt, b: Pt, r: number): Pt[] {
-  const N = Math.min(2048, Math.max(64, Math.ceil(Math.PI * Math.sqrt(r / CIRCUMSCRIBE_GAP_M))));
+export function capsule(a: Pt, b: Pt, r: number, gapM: number = CIRCUMSCRIBE_GAP_M): Pt[] {
+  const N = Math.min(2048, Math.max(32, Math.ceil(Math.PI * Math.sqrt(r / gapM))));
   const R = r / Math.cos(Math.PI / N); // vertex radius so that every polygon face is at distance >= r from the centre
   const pts: Pt[] = [];
   for (let k = 0; k < N; k++) {

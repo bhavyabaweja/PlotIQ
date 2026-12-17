@@ -46,9 +46,20 @@ function fromMP(mp: MP): Region {
 }
 
 export const regionOf = (ring: Pt[]): Region => (ringA2(ring) < 0 ? [ring.slice().reverse()] : [ring.slice()]);
-export const union = (a: Region, b: Region): Region => fromMP(polygonClipping.union(toMP(a), toMP(b)) as MP);
-export const intersect = (a: Region, b: Region): Region => fromMP(polygonClipping.intersection(toMP(a), toMP(b)) as MP);
-export const difference = (a: Region, b: Region): Region => fromMP(polygonClipping.difference(toMP(a), toMP(b)) as MP);
+/**
+ * polygon-clipping can throw "Unable to complete output ring" on near-degenerate input. Retry once with every input
+ * coordinate snapped to the grid (a movement under 0.5 mm), then once more nudged by 0.1 mm; if it still fails, rethrow.
+ */
+function robust<T>(run: (nudge: number) => T): T {
+  try { return run(0); } catch (e1) {
+    try { return run(1e-4); } catch { throw e1; }
+  }
+}
+const nudged = (mp: MP, d: number): MP => (d === 0 ? mp : (mp.map((poly) => poly.map((ring) => ring.map(([x, y]) => [x + d, y + d * 0.7] as [number, number]))) as MP));
+const snapMP = (mp: MP): MP => mp.map((poly) => poly.map((ring) => ring.map(([x, y]) => [toMm(x) / MM, toMm(y) / MM] as [number, number]))) as MP;
+export const union = (a: Region, b: Region): Region => robust((d) => fromMP(polygonClipping.union(nudged(snapMP(toMP(a)), d), snapMP(toMP(b))) as MP));
+export const intersect = (a: Region, b: Region): Region => robust((d) => fromMP(polygonClipping.intersection(nudged(snapMP(toMP(a)), d), snapMP(toMP(b))) as MP));
+export const difference = (a: Region, b: Region): Region => robust((d) => fromMP(polygonClipping.difference(nudged(snapMP(toMP(a)), d), snapMP(toMP(b))) as MP));
 export const unionAll = (rings: Pt[][]): Region => {
   if (rings.length === 0) return [];
   const uniq = [...new Map(rings.map((r) => [JSON.stringify(r), r])).values()]; // 20 identical floors cost one ring

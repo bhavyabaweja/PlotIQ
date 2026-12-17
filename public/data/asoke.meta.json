@@ -1,0 +1,56 @@
+{
+  "area": "Asoke / Sukhumvit, Bangkok (demo coverage)",
+  "bbox": {
+    "south": 13.734,
+    "west": 100.556,
+    "north": 13.742,
+    "east": 100.566
+  },
+  "bboxLonLat": [
+    100.556,
+    13.734,
+    100.566,
+    13.742
+  ],
+  "osmSnapshot": "2026-12-17T10:59:20Z",
+  "source": "OpenStreetMap via Overpass API",
+  "attribution": "© OpenStreetMap contributors (ODbL 1.0)",
+  "licenceUrl": "https://www.openstreetmap.org/copyright",
+  "counts": {
+    "buildings": 777,
+    "ways": 777,
+    "relations": 0,
+    "relationsSkipped": 0,
+    "roads": 403,
+    "heightFromTag": 53,
+    "heightFromLevels": 263,
+    "heightEstimated": 461
+  },
+  "heightRules": {
+    "levelHeightM": 3.2,
+    "typeDefaults": {
+      "house": 7,
+      "detached": 7,
+      "residential": 12,
+      "apartments": 15,
+      "commercial": 15,
+      "retail": 12,
+      "office": 20,
+      "hotel": 20,
+      "industrial": 8,
+      "garage": 3.5,
+      "garages": 3.5,
+      "carport": 3,
+      "roof": 3,
+      "shed": 3,
+      "hut": 3,
+      "service": 4,
+      "yes": 12
+    },
+    "note": "heightSource=estimated means no height or levels tag exists; the value is a type default, not a measurement."
+  },
+  "roadWidthRules": {
+    "note": "OSM has no right-of-way. widthM is a drawing width only (tag, else lanes x 3.2 m, else class default). Never use it as legal ROW."
+  },
+  "zoning": "NOT VERIFIED. No authoritative zoning layer was obtained for this area."
+}

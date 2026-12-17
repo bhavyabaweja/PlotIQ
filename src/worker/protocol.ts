@@ -3,6 +3,8 @@
 import type { EdgeSpec, ZoneState, Design } from '../engine/model/types';
 import type { Pt } from '../engine/geo/crs';
 import type { Report } from '../engine/evaluate';
+import type { PlanRequest, PlanResponse } from '../engine/plan';
+export type { PlanRequest, PlanResponse };
 
 export interface EvalRequest { id: number; ring: Pt[]; edges: EdgeSpec[]; zone: ZoneState; design: Design }
 export type EvalResponse = { id: number; ok: true; report: Report } | { id: number; ok: false; error: string };

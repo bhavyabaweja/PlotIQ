@@ -4,7 +4,7 @@
 import type { Pt } from '../geo/crs';
 import { a2ToM2 } from '../geo/mm';
 import { evaluateDesign, type Report } from '../evaluate';
-import { candidateClass, feasibleSpace } from '../feasible';
+import { candidateClass, feasibleSpace, type FeasibleSpace } from '../feasible';
 import { regionA2 } from '../geo/region';
 import type { BuildingType, CheckResult, Design, Facts, Plot, ZoneState } from '../model/types';
 import { inwardNormal } from '../plot';
@@ -79,10 +79,10 @@ const floorsOf = (rect: Rect, f: Frame, n: number, h: number, id = 'b1') => ({
 interface Built { rect: Rect; frame: Frame; n: number; binding: Binding; region: 'ok'; roadAligned: boolean; edge: number }
 
 /** Best rectangle for n floors under the given regime: considers each frame, slides it to the road, caps the aspect for towers. */
-function planMass(c: Ctx, strategy: Strategy, n: number, regimeH: boolean, why: string[]): Built | null {
+function planMass(c: Ctx, strategy: Strategy, n: number, regimeH: boolean, why: string[], pre?: FeasibleSpace): Built | null {
   const cls = candidateClass({ storeys: n, hDeckM: n * c.h, parapetM: PARAPET_M, totalM2: 0, maxFloorM2: 0 });
   const forced = regimeH ? candidateClass({ storeys: n, hDeckM: Math.max(n * c.h, YA9.highRiseM), parapetM: PARAPET_M, totalM2: 0, maxFloorM2: 0 }) : cls;
-  const space = feasibleSpace(c.plot, forced, c.h, PARAPET_M, n);
+  const space = pre ?? feasibleSpace(c.plot, forced, c.h, PARAPET_M, n);
   if (space.floors.length < n) {
     const mx = space.floors.length;
     if (regionA2(space.setbackRegion) <= 0) why.push(`${regimeH ? 'High-rise: 6 m clear of every plot edge (S8)' : 'Setbacks (S1-S6)'} leave no buildable ground on this plot.`);
@@ -158,8 +158,10 @@ function towerAttempt(c: Ctx): { gd: GeneratedDesign | null; attempt: Attempt } 
     return { gd: null, attempt: { strategy: 'tower', built: false, reasons: why } };
   }
   const options: { n: number; m: Built; k: number; binding: Binding; g: number }[] = [];
-  for (let n = nMin; n <= nEnv; n++) {
-    const m = planMass(c, 'tower', n, true, []);
+  // a handful of floor counts is enough for a concept: the lowest, the highest the envelope allows, and even steps between
+  const ns = [...new Set(Array.from({ length: Math.min(8, nEnv - nMin + 1) }, (_, k) => nMin + Math.round((k * (nEnv - nMin)) / Math.max(1, Math.min(8, nEnv - nMin + 1) - 1))))];
+  for (const n of ns) {
+    const m = planMass(c, 'tower', n, true, [], probe);
     if (!m) continue;
     const w0 = m.rect.x1 - m.rect.x0, d0 = m.rect.y1 - m.rect.y0;
     const { k, binding } = maxScale(c, n, w0, d0, true);

@@ -65,6 +65,12 @@ export interface FireLane {
   pieces: number;
 }
 
+/** The 6 m band beside the rings, inside the plot (for drawing). */
+export function band(plot: Plot, rings: Pt[][], widthM = FIRE_LANE_M): Pt[][] {
+  if (rings.length === 0) return [];
+  return difference(intersect(bufferRegion(rings, widthM), regionOf(plot.ring)), unionAll(rings)).filter((r) => Math.abs(ringA2(r)) >= 0.5 * 2e6);
+}
+
 export function fireLane(plot: Plot, rings: Pt[][], widthM = FIRE_LANE_M, allRings: Pt[][] = rings): FireLane {
   if (rings.length === 0) return { capacityOk: true, reachOutsideM: 0, bandA2: 0, pieces: 0 };
   let nearest = Infinity;

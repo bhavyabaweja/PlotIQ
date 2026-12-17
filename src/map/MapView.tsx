@@ -16,7 +16,14 @@ export interface MapApi {
   setView(mode: '2d' | '3d'): void;
   rotate(deg: number): void;
   hideBuildings(ids: string[]): void;
+  setData(id: LayerId, fc: GeoJSON.FeatureCollection): void;
+  setVisible(group: LayerGroup, on: boolean): void;
+  setEdgeLabels(items: EdgeLabel[]): void;
+  fitPlot(ring: PlotRing): void;
 }
+export type LayerId = 'edges' | 'strips' | 'buildable' | 'lane' | 'envelope' | 'design';
+export type LayerGroup = 'edges' | 'strips' | 'buildable' | 'lane' | 'envelope' | 'design' | 'surroundings';
+export interface EdgeLabel { at: [number, number]; text: string; role: 'road' | 'neighbour'; onClick(): void }
 interface Props {
   meta: SurroundingsMeta | null;
   onPlotChange(ring: PlotRing | null): void;
@@ -39,6 +46,7 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
     let disposed = false;
     let map: maplibregl.Map | null = null;
     let draw: TerraDraw | null = null;
+    let markers: maplibregl.Marker[] = [];
 
     (async () => {
       const { style, basemapOk } = await loadBasemapStyle();
@@ -74,9 +82,19 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
           'fill-extrusion-color': FILL_COLORS as never, 'fill-extrusion-height': ['get', 'heightM'], 'fill-extrusion-base': 0,
           'fill-extrusion-opacity': 0.92, 'fill-extrusion-vertical-gradient': true } });
 
-        map.addSource('plot3d', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        map.addLayer({ id: 'plot-3d', type: 'fill-extrusion', source: 'plot3d', paint: {
-          'fill-extrusion-color': '#2563eb', 'fill-extrusion-height': 1.2, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.85 } });
+        const empty = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
+        for (const id of ['edges', 'strips', 'buildable', 'lane', 'envelope', 'design']) map.addSource(id, { type: 'geojson', data: empty });
+        map.addLayer({ id: 'strips-fill', type: 'fill', source: 'strips', paint: { 'fill-color': '#dc2626', 'fill-opacity': 0.34 } });
+        map.addLayer({ id: 'buildable-fill', type: 'fill', source: 'buildable', paint: { 'fill-color': '#16a34a', 'fill-opacity': 0.4 } });
+        map.addLayer({ id: 'buildable-line', type: 'line', source: 'buildable', paint: { 'line-color': '#15803d', 'line-width': 2, 'line-dasharray': [2, 1.5] } });
+        map.addLayer({ id: 'lane-fill', type: 'fill', source: 'lane', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.5 } });
+        map.addLayer({ id: 'edges-line', type: 'line', source: 'edges', layout: { 'line-cap': 'round' }, paint: {
+          'line-color': ['match', ['get', 'role'], 'road', '#d97706', '#475569'], 'line-width': ['match', ['get', 'role'], 'road', 6, 3.5] } });
+        map.addLayer({ id: 'design-3d', type: 'fill-extrusion', source: 'design', paint: {
+          'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.97, 'fill-extrusion-vertical-gradient': false } });
+        // translucent envelope is drawn after the design so it tints it instead of hiding it (extrusions write depth)
+        map.addLayer({ id: 'envelope-3d', type: 'fill-extrusion', source: 'envelope', paint: {
+          'fill-extrusion-color': '#6366f1', 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.16 } });
 
         draw = new TerraDraw({
           adapter: new TerraDrawMapLibreGLAdapter({ map }),
@@ -89,7 +107,7 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
               validation: (f) => ValidateNotSelfIntersecting(f),
               flags: { polygon: { feature: { draggable: true, rotateable: false, scaleable: false,
                 coordinates: { midpoints: true, draggable: true, deletable: true } } } },
-              styles: { selectedPolygonColor: '#2563eb', selectedPolygonFillOpacity: 0.3, selectedPolygonOutlineColor: '#1d4ed8', selectedPolygonOutlineWidth: 3,
+              styles: { selectedPolygonColor: '#2563eb', selectedPolygonFillOpacity: 0.03, selectedPolygonOutlineColor: '#1d4ed8', selectedPolygonOutlineWidth: 3,
                 selectionPointColor: '#ffffff', selectionPointOutlineColor: '#1d4ed8', midPointColor: '#f59e0b', midPointOutlineColor: '#ffffff' },
             }),
           ],
@@ -99,10 +117,8 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
         const emit = () => {
           const feats = draw!.getSnapshot().filter((f) => f.geometry.type === 'Polygon' && f.properties.mode !== 'select');
           const poly = feats.find((f) => f.geometry.type === 'Polygon');
-          const src = map!.getSource('plot3d') as maplibregl.GeoJSONSource | undefined;
-          if (!poly || poly.geometry.type !== 'Polygon') { src?.setData({ type: 'FeatureCollection', features: [] }); return cbs.current.onPlotChange(null); }
+          if (!poly || poly.geometry.type !== 'Polygon') return cbs.current.onPlotChange(null);
           const ring = (poly.geometry.coordinates[0] as [number, number][]).slice(0, -1);
-          src?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: poly.geometry }] });
           cbs.current.onPlotChange(ring.length >= 3 ? ring : null);
         };
         const keepOnlyLatest = (id: string | number) => {
@@ -126,8 +142,26 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
             if (!ok) console.warn('plot rejected by drawing library:', res[0]?.reason);
             if (ok && id) { draw!.setMode('select'); draw!.selectFeature(id); }
             emit();
+            api.fitPlot(ring);
+          },
+          fitPlot: (ring) => {
             const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
-            map!.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: { top: 80, bottom: 80, left: 80, right: 80 }, maxZoom: 19.2, duration: 700 });
+            map!.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: { top: 90, bottom: 110, left: 70, right: 70 }, maxZoom: 18.6, duration: 700 });
+          },
+          setData: (id, fc) => (map!.getSource(id) as maplibregl.GeoJSONSource).setData(fc),
+          setVisible: (g, on) => {
+            const ids: Record<LayerGroup, string[]> = { edges: ['edges-line'], strips: ['strips-fill'], buildable: ['buildable-fill', 'buildable-line'], lane: ['lane-fill'], envelope: ['envelope-3d'], design: ['design-3d'], surroundings: ['buildings-3d'] };
+            for (const l of ids[g]) map!.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');
+            if (g === 'edges') for (const m of markers) m.getElement().style.display = on ? '' : 'none';
+          },
+          setEdgeLabels: (items) => {
+            for (const m of markers) m.remove();
+            markers = items.map((it) => {
+              const d = document.createElement('button');
+              d.className = `edge-label ${it.role}`; d.textContent = it.text; d.title = 'Click to switch between road and neighbour';
+              d.onclick = (e) => { e.stopPropagation(); it.onClick(); };
+              return new maplibregl.Marker({ element: d }).setLngLat(it.at).addTo(map!);
+            });
           },
           setView: (m) => map!.easeTo(m === '2d' ? { pitch: 0, bearing: 0, duration: 600 } : { pitch: 55, bearing: -25, duration: 600 }),
           hideBuildings: (ids) => map!.setFilter('buildings-3d', ids.length ? ['!', ['in', ['get', 'osmId'], ['literal', ids]]] : null),

@@ -166,6 +166,16 @@ Format: **D-n**, date, decision, why, rejected alternatives, evidence, status. S
 - `polygon-clipping` can throw "Unable to complete output ring" on near-degenerate input (found with a 10 km probe band mixed with metre-scale coordinates). Probe bands are now sized to the plot, and every boolean retries once with inputs snapped and nudged by 0.1 mm before raising.
 - The fire-lane buffer is built from the union outline, simplified within 3 mm and buffered by r + 3 mm. This cut a worst-case buffer from 2.7 s to tens of ms without ever making the buffer smaller than the true one.
 
+### D-35 M6 interface decisions
+- **Layout:** left = inputs (zone confirmation, plot, sides and roads, building type, optional facts); centre = 3D map with layer toggles; right = results (headline numbers, two-design comparison, what limits the design, roll-up, checklist / floors / assumptions). Below 900 px wide the three stack.
+- **Worker:** `src/engine/plan.ts` (`computePlan`) is the one function the worker runs; the page sends a request 90 ms after the last change and applies only the newest answer (`LatestOnly`, D-27). While a request is out the previous result stays visible, dimmed, with "Updating..." on the map. Plot sides and their labels update at once on the main thread; computed layers follow when the worker answers.
+- **Layers explain the rules:** red = ground lost to setbacks (including the 1 m / 2 m open space around buildings), green = buildable ground, indigo volume = 2:1 height envelope cut to the buildable ground, amber = 6 m fire lane (high-rise designs only), teal slabs = the selected design, blue-grey/beige = OSM surroundings (beige = estimated height). Setbacks and envelope follow the selected design's class (high-rise or under 23 m), because the setback depends on the building.
+- **Draw order:** translucent extrusions write depth in MapLibre, so the envelope is added after the design; the other order hid the building.
+- **Regions with holes:** a region is outer rings plus clockwise holes. Layer data pairs holes with their outer ring (`polygonsOf`); the first version filled the setback strip as a solid square.
+- **Side roles survive edits:** moving a corner keeps roles by index; adding or deleting a corner gives each side the spec of the old side nearest its midpoint, so both halves of a split road side stay road (`carryEdges`, tested). A new plot starts with its longest side as the road at ROW 16 m, a visible default the user must check; ROW is never read from the map.
+- **Generator speed:** the first browser test of a 14-corner plot took 2.4 s: the tower search rebuilt the 2:1 envelope for every floor count. It now builds it once and tries at most 8 floor counts (lowest, highest, even steps): 0.3 s. Still not a maximiser (D-32).
+- **Wording:** zone box says "Confirmed by you, not verified"; the roll-up chip is never "pass"; "FAR allowance" and "best achievable" are always shown together.
+
 ## Assumptions list (to display in the UI)
 1. Zone is ย.9 and the user confirmed the sub-area.
 2. Ground is flat; ground and road level equal 0.

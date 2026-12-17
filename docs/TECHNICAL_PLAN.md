@@ -67,7 +67,7 @@ Consequences: heights are a mix of tagged and estimated values and the UI must s
 | OpenStreetMap | **Accept as the surroundings source, pre-baked** | Measured (1.3). No alternative with better Bangkok height coverage was verified. Overture was not tested here. |
 | OpenFreeMap tiles | **Accept for the basemap, verify at M1** | Free, no key. Fallback: plain background with only our data. |
 | Proj4js | **Accept** | Fixed CRS (UTM 47N). Tiny. |
-| Polygon clipping | **Clipper2 (`clipper2-js`) as the engine, `polygon-clipping` as the independent oracle in tests** | Both passed exp1. Clipper2 has built-in offsetting and integer robustness; polygon-clipping is faster here but has no offset. Using two implementations gives a differential test (D-6). |
+| Polygon clipping | ~~Clipper2 as the engine, `polygon-clipping` as oracle~~ **Superseded by D-26: `polygon-clipping` is the engine; Clipper2-js was removed after it produced setback regions up to 4 cm too generous. The validator uses no boolean library.** Original rationale: | Both passed exp1. Clipper2 has built-in offsetting and integer robustness; polygon-clipping is faster here but has no offset. Using two implementations gives a differential test (D-6). |
 | Turf | **Avoid in the engine** | Float-only, unnecessary weight. Fine in UI helpers. |
 | Earcut | **Not needed** | MapLibre triangulates extrusions itself. |
 | Vitest | **Accept** | Native to Vite, runs the engine in Node. |

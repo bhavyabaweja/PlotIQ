@@ -22,7 +22,7 @@ Format: **D-n**, date, decision, why, rejected alternatives, evidence, status. S
 - **Rejected:** maplibre-gl-draw (older, adapter-based), Leaflet.draw (wrong map library).
 - **Decision point:** end of M1.
 
-### D-6 Polygon engine: Clipper2 (`clipper2-js`) with `polygon-clipping` as test oracle
+### D-6 Polygon engine: Clipper2 (`clipper2-js`) with `polygon-clipping` as test oracle. **SUPERSEDED by D-26: Clipper2-js was removed.**
 - **Evidence:** exp1. Both gave 0 mismatches on six shapes and 150 random concave polygons. Clipper2 about 45 ms and polygon-clipping about 14 ms per plot. Naive half-plane offsets failed on every concave shape.
 - **Why Clipper2 in the engine:** integer arithmetic (no epsilon surprises), built-in offsets and booleans.
 - **Why two libraries:** the validator must not share code paths with the generator.
@@ -95,6 +95,52 @@ Format: **D-n**, date, decision, why, rejected alternatives, evidence, status. S
 
 ### D-21 Sample plots sit on open ground found from the data
 - `scripts/find-open-ground.mjs` finds rectangles with no baked building and clear of baked road widths. Samples are demo shapes; they may be parks or private land. Zoning unknown.
+
+### D-22 Numeric policy: integer millimetres, exact areas, stated tolerances (M2)
+- Every plot and floor ring is snapped to 1 mm. Areas are carried as **A2 = twice the area in mm^2** (exact integers). Area thresholds (FAR, 4.5% OSR, 30%/10% shares, 10,000 m2) are compared by exact BigInt cross-multiplication (`geqScaled`), so "exactly 7.000 x site area" passes and "+1 mm^2" fails.
+- Length tolerance `EPS_M` = 0.5 mm. Height tolerance 1 mm. Buildable regions are made **2 mm conservative** (`REGION_SLOP_M`) so snapping can never leave a point closer than the rule allows; the height envelope region uses 2 mm of position = 4 mm of height.
+- A floor may lie up to **1 mm** outside the plot (`CONTAIN_TOL_M`): a vertex snapped onto a diagonal plot edge can sit ~0.7 mm off the true line. Two rings in one floor may overlap by up to 0.05 m2 (grid slivers) before X1 fails. Both numbers are the same in production and the validator.
+- Why: floating point cannot answer "is this exactly the limit?". The tolerances are small, named, tested, and none is hidden inside a comparison.
+
+### D-23 Neighbour walls are assumed to have openings
+- S6 (2 m up to 9 m, 3 m above) is the opening-wall figure. The matrix allows less for blank walls; with no wall or window model we use the larger value. Conservative; stated in the assumptions list.
+
+### D-24 Zoning is "user-confirmed", never "verified"
+- `ZoneState.confirmation` is `unconfirmed` or `user-confirmed`. Z2 is **always** "requires verification" with the wording "confirmed by the user; not independently verified by this tool" (or "assumed" when unconfirmed). The roll-up can therefore never be a plain pass, and the banner never says compliant, legal, approved or verified (tested).
+
+### D-25 Height limit is a continuous plane; stepped slices are only for drawing
+- The legal limit is `h(p) <= 2 * d(p)` with d the distance to the opposite road boundary, i.e. an inclined plane with slope exactly 2. Because it is linear, a floor satisfies it iff all its vertices do, so H1 is an **exact vertex test** (`limitAt`), not sampling and not steps.
+- `envelopeSteps` (one slice per floor) exists to draw the envelope in 3D. Tested: every point of every stepped slice is at or below the plane, and consecutive slices move back by exactly floor-height / 2.
+- Multi-road lots use the minimum plane (strict reading). The wider-road permissions of ข้อ ๔๕/๔๖ (H2, H3) are not applied and are listed as not assessed.
+
+### D-26 Boolean engine: Clipper2-js rejected, `polygon-clipping` adopted; the validator uses no boolean library (supersedes D-6)
+- **What happened.** The independent validator disagreed with production on random plots. Tracing it showed that production was wrong, not the validator. Measuring against exact segment distance over 250 random concave plots (edges with 0 to 12 m setbacks):
+
+  | Variant | Worst shortfall | Edge checks short by > 0.5 mm |
+  |---|---|---|
+  | Clipper2-js `ClipperOffset` arcs + `Union` + `Difference` | 11.6 mm to 69.5 mm | 16 of 8,787 |
+  | Same, own circumscribed capsules, Clipper `Union` | 11.6 mm | 16 of 8,787 |
+  | Same, capsules at shifted phases | 39 mm | 52 of 7,775 |
+  | Same, sequential Clipper `Difference` | 31 mm | 11 of 3,584 |
+  | **`polygon-clipping` difference of capsules** | **-2 mm (safe side)** | **0 of 3,553** |
+
+  The library also emitted a single arc vertex 7 cm inside the radius (6.430 m for a 6.5 m setback), and its `Union` dropped up to 0.10 m2 from a polygon that lay entirely inside another. Both let a "buildable" region extend into a forbidden strip. Single-stroke spot checks (4 segments, 3 radii) did not show it; only the many-plot comparison did.
+- **Decision.** All booleans use `polygon-clipping` (`src/engine/geo/region.ts`). Edge buffers are built by us (`capsule`): the hull of a regular polygon *circumscribing* the setback circle at both segment ends, so the buffer always contains the true one and the region can only be too small. The step count bounds the circumscription gap at 0.5 mm. Outputs are snapped to 1 mm. `clipper2-js` was removed from the project.
+- **Regression tests:** capsule contains the disc; overshoot <= 0.6 mm; 500 random concave plots with 0 to 12 m edge setbacks, shortfall <= 0.5 mm over > 5,000 edge checks.
+- **Validator independence is now structural.** `validate/independent.ts` imports only the data types. Containment = every piece of every ring edge, cut at all plot-edge crossings, lies in the plot (plot is simply connected, so a contained boundary means a contained interior). Overlap and covered area = exact trapezoid strip sweep over all vertices and edge crossings. Distance = exact segment-to-segment. Tests compare the sweep to `polygon-clipping` on 120 random pairs, containment on 400, and show that mutated copies of the validator (6 m changed to 5.5 m, slope 2 to 1.9, 3 m to 2.5 m, 23 m to 24 m) are caught.
+- **Consequence for the write-up.** The first version of the independent check found a real defect in a dependency that the first version of the engine trusted. That is the reason the check exists.
+
+### D-27 Worker protocol: request ids and stale-result protection
+- Every request to the engine worker carries an increasing id. `LatestOnly` (`src/worker/protocol.ts`) discards any response whose id is not the newest, so a slow earlier answer can never overwrite a newer one while the user drags a corner. Unit-tested with out-of-order completion. The worker itself is wired in M6.
+
+### D-28 Classification is per whole building (extends D-11)
+- A building is classified once, from all its floors: roof-deck height >= 23.00 m (integer mm) is high-rise; a total or single-floor area >= 10,000 m2 is extra-large. Its class sets the setbacks for **every floor** (a 3 m podium inside a 24 m tower is held to 6 m; tested). Extra-large buildings below 23 m still get the 6 m rules, per the MR33 text. Floor heights are never used to relax a setback.
+
+### D-29 Two designs may both be low-rise
+- If a high-rise is not feasible on a plot, M5 produces two distinct low-rise alternatives (different footprint strategy or typology) and says why. The regime is never forced to make the pair look varied.
+
+### D-30 Which copy of the docs is canonical
+- `docs/` in this repository is canonical. The older copies under `C:\GeneralMachines\research\` are working drafts.
 
 ## Assumptions list (to display in the UI)
 1. Zone is ย.9 and the user confirmed the sub-area.

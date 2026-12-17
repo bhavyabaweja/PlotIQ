@@ -6,12 +6,11 @@ Browser tool: draw a plot in Bangkok, see it in 3D among real surrounding buildi
 
 ## Run
 ```powershell
-npm install --legacy-peer-deps
+npm install
 npm run dev        # http://127.0.0.1:5173
 npm test           # engine unit tests
 npm run build
 ```
-`--legacy-peer-deps` avoids pulling Angular peers from `clipper2-js`.
 
 ## What is real and what is not
 - **Surroundings:** OpenStreetMap, pre-baked for the box 13.734-13.742 N, 100.556-100.566 E (Asoke/Sukhumvit). Snapshot date and counts are in `public/data/asoke.meta.json` and shown in the app. Only about 41% of buildings carry a height or storeys tag; the rest are **estimated from building type** and drawn in a different colour.

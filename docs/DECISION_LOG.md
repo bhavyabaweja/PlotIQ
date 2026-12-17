@@ -188,6 +188,13 @@ Format: **D-n**, date, decision, why, rejected alternatives, evidence, status. S
 - **Performance:** map libraries in separate chunks and the map loaded lazily; layers panel collapsed below 1500 px width; side panels collapse to give the map the full width.
 - **Bugs found by the audit:** lazy-loaded MapLibre CSS overrode the map's absolute positioning (blank map); hidden panels broke grid placement; Terra Draw threw when a half-drawn polygon was cleared.
 
+### D-37 Demo location moved to a block read as ย.9; low-detail surroundings fallback
+- **Why:** the annex map (read after M7) shows the Asoke demo in a พ.5 block, not ย.9. A second pass georeferenced the sheet from its printed UTM ticks and compared roads; a ย.9 block (printed ย.9-14) in Thonglor was found with about ±250 m placement accuracy. Evidence and confidence: `docs/ZONING_VERIFICATION_ATTEMPT.md`.
+- **Demo plots** (rectangle, L, U, irregular) moved to open ground in that block. The 14-corner stress test stays at Asoke, labelled synthetic and not ย.9. The zoning claim stays "user-confirmed, not verified".
+- **Baked data** is now one strip from Asoke to Ekkamai (3.2 x 1.1 km, 3,795 buildings, 1,042 roads), file prefix `demo.` instead of `asoke.`. The engine frame origin stays at Asoke: the local frame is only a metric frame, and 2 km of offset changes nothing measurable.
+- **Fallback outside the strip:** the basemap's own buildings are drawn from the vector tiles, hidden inside the strip (so nothing doubles) and hidden when wholly inside the plot. OpenMapTiles gives `render_height` from the OSM height or levels tag and a default of 5 m otherwise, so 5 m shows in a lighter grey as "height unknown". Heights there are never presented as estimated from building type. A notice appears on the map and in the left panel whenever the plot lies wholly or partly outside the strip.
+- **Not done:** per-building replacement for fallback buildings (partly overlapped ones stay visible); roads outside the strip are the basemap's drawing, not the baked widths.
+
 ## Assumptions list (to display in the UI)
 1. Zone is ย.9 and the user confirmed the sub-area.
 2. Ground is flat; ground and road level equal 0.

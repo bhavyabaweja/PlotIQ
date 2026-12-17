@@ -1,30 +1,30 @@
 {
-  "area": "Asoke / Sukhumvit, Bangkok (demo coverage)",
+  "area": "Asoke to Thonglor / Ekkamai, Sukhumvit, Bangkok (detailed coverage strip)",
   "bbox": {
-    "south": 13.734,
-    "west": 100.556,
+    "south": 13.7315,
+    "west": 100.5555,
     "north": 13.742,
-    "east": 100.566
+    "east": 100.5875
   },
   "bboxLonLat": [
-    100.556,
-    13.734,
-    100.566,
+    100.5555,
+    13.7315,
+    100.5875,
     13.742
   ],
-  "osmSnapshot": "2026-12-17T10:59:20Z",
+  "osmSnapshot": "2026-12-17T15:39:26Z",
   "source": "OpenStreetMap via Overpass API",
   "attribution": "© OpenStreetMap contributors (ODbL 1.0)",
   "licenceUrl": "https://www.openstreetmap.org/copyright",
   "counts": {
-    "buildings": 777,
-    "ways": 777,
+    "buildings": 3795,
+    "ways": 3795,
     "relations": 0,
     "relationsSkipped": 0,
-    "roads": 403,
-    "heightFromTag": 53,
-    "heightFromLevels": 263,
-    "heightEstimated": 461
+    "roads": 1042,
+    "heightFromTag": 63,
+    "heightFromLevels": 358,
+    "heightEstimated": 3374
   },
   "heightRules": {
     "levelHeightM": 3.2,
@@ -52,5 +52,5 @@
   "roadWidthRules": {
     "note": "OSM has no right-of-way. widthM is a drawing width only (tag, else lanes x 3.2 m, else class default). Never use it as legal ROW."
   },
-  "zoning": "NOT VERIFIED. No authoritative zoning layer was obtained for this area."
+  "zoning": "NOT VERIFIED. Annex-map reading only; see docs/ZONING_VERIFICATION_ATTEMPT.md."
 }

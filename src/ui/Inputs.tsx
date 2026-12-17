@@ -81,14 +81,15 @@ export function FactsBox({ facts, type, onChange }: { facts: Facts; type: Buildi
   );
 }
 
-export function PlotStats({ areaM2, perimM, corners, validity, replaced, kind }: { areaM2: number | null; perimM: number | null; corners: number; validity: string | null; replaced: number; kind: 'demo' | 'stress' | 'drawn' }) {
+export function PlotStats({ areaM2, perimM, corners, validity, replaced, kind, coverage }: { areaM2: number | null; perimM: number | null; corners: number; validity: string | null; replaced: number; kind: 'demo' | 'stress' | 'drawn'; coverage: 'none' | 'inside' | 'partial' | 'outside' }) {
   return (
     <div className="kv" data-testid="stats">
-      {kind !== 'drawn' && <div className={`kind ${kind}`} data-testid="plot-kind">{kind === 'stress' ? 'Synthetic stress-test plot. Not a real parcel.' : 'Demo plot: a made-up shape on open ground, not a real parcel.'}</div>}
+      {kind !== 'drawn' && <div className={`kind ${kind}`} data-testid="plot-kind">{kind === 'stress' ? 'Synthetic stress-test plot at Asoke. Not a real parcel, and the annex map shows Asoke as commercial (พ) or ย.10, not ย.9.' : 'Demo plot: a made-up shape on open ground in Thonglor. Annex-map reading puts this block in ย.9 (about 250 m accuracy, not verified). Not a real parcel.'}</div>}
       <div><span>Area</span><b data-testid="area">{areaM2 === null ? '–' : m2(areaM2)}</b></div>
       <div><span>Perimeter</span><b>{perimM === null ? '–' : `${fmt1(perimM)} m`}</b></div>
       <div><span>Corners</span><b>{corners}</b></div>
       {validity && <div className="bad-line" data-testid="validity" role="alert">{validity}</div>}
+      {(coverage === 'outside' || coverage === 'partial') && <div className="note" data-testid="coverage-left">{coverage === 'outside' ? 'This plot is outside the detailed surroundings area.' : 'This plot reaches past the detailed surroundings area.'} Neighbouring buildings come from the basemap with unknown heights, so existing buildings under the plot are not listed or removed individually.</div>}
       {replaced > 0 && <div className="note" data-testid="overlap">{replaced} existing OSM building{replaced > 1 ? 's' : ''} stand on this plot and are treated as demolished. Use the Layers panel to see them.</div>}
     </div>
   );

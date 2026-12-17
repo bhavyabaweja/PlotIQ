@@ -1,10 +1,11 @@
-// Find open ground (no building, not on/near a road) in the baked Asoke data, in the local metre frame.
+// Usage: node scripts/find-open-ground.mjs <lon> <lat> <halfSizeM>
+// Find open ground (no building, not on/near a road) in the baked demo data, in the local metre frame.
 import fs from 'node:fs';
 import proj4 from 'proj4';
 const O = [100.561, 13.738];
 const conv = proj4('EPSG:4326', `+proj=tmerc +lat_0=${O[1]} +lon_0=${O[0]} +k=1 +datum=WGS84 +units=m +no_defs`);
-const B = JSON.parse(fs.readFileSync('public/data/asoke.buildings.geojson', 'utf8')).features;
-const R = JSON.parse(fs.readFileSync('public/data/asoke.roads.geojson', 'utf8')).features;
+const B = JSON.parse(fs.readFileSync('public/data/demo.buildings.geojson', 'utf8')).features;
+const R = JSON.parse(fs.readFileSync('public/data/demo.roads.geojson', 'utf8')).features;
 const loc = (c) => conv.forward(c);
 const rings = B.flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]] : f.geometry.coordinates.map((p) => p[0]))).map((r) => r.map(loc));
 const lines = R.map((f) => ({ pts: f.geometry.coordinates.map(loc), w: f.properties.widthM }));
@@ -16,7 +17,10 @@ const free = (p) => {
   for (const l of lines) for (let k = 0; k < l.pts.length - 1; k++) if (segD(p, l.pts[k], l.pts[k + 1]) < l.w / 2 + 2) return false;
   return true;
 };
-const S = 2, x0 = -380, x1 = 380, y0 = -440, y1 = 440, nx = (x1 - x0) / S, ny = (y1 - y0) / S;
+const [clon, clat, half] = process.argv.slice(2).map(Number);
+const [cx, cy] = Number.isFinite(clon) ? conv.forward([clon, clat]) : [0, 0];
+const H = half || 400;
+const S = 2, x0 = Math.round(cx - H), x1 = Math.round(cx + H), y0 = Math.round(cy - H), y1 = Math.round(cy + H), nx = (x1 - x0) / S, ny = (y1 - y0) / S;
 const g = []; for (let j = 0; j < ny; j++) { const row = []; for (let i = 0; i < nx; i++) row.push(free([x0 + i * S, y0 + j * S])); g.push(row); }
 // largest all-free axis-aligned rectangles via histogram, greedy non-overlapping
 const taken = g.map((r) => r.map(() => false));

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { BBOX } from './bbox.mjs';
 
-const raw = JSON.parse(fs.readFileSync('data/raw/osm-asoke.json', 'utf8'));
+const raw = JSON.parse(fs.readFileSync('data/raw/osm-demo.json', 'utf8'));
 const LEVEL_H = 3.2;
 const TYPE_DEFAULT = { house: 7, detached: 7, residential: 12, apartments: 15, commercial: 15, retail: 12, office: 20, hotel: 20, industrial: 8, garage: 3.5, garages: 3.5, carport: 3, roof: 3, shed: 3, hut: 3, service: 4, yes: 12 };
 
@@ -76,7 +76,7 @@ for (const e of raw.elements) {
 }
 const src = (k) => buildings.filter((b) => b.properties.heightSource === k).length;
 const meta = {
-  area: 'Asoke / Sukhumvit, Bangkok (demo coverage)',
+  area: 'Asoke to Thonglor / Ekkamai, Sukhumvit, Bangkok (detailed coverage strip)',
   bbox: BBOX, bboxLonLat: [BBOX.west, BBOX.south, BBOX.east, BBOX.north],
   osmSnapshot: raw.osm3s?.timestamp_osm_base ?? null,
   source: 'OpenStreetMap via Overpass API',
@@ -85,10 +85,10 @@ const meta = {
   counts: { buildings: buildings.length, ...stats, heightFromTag: src('tag'), heightFromLevels: src('levels'), heightEstimated: src('estimated'), roads: roads.length },
   heightRules: { levelHeightM: LEVEL_H, typeDefaults: TYPE_DEFAULT, note: 'heightSource=estimated means no height or levels tag exists; the value is a type default, not a measurement.' },
   roadWidthRules: { note: 'OSM has no right-of-way. widthM is a drawing width only (tag, else lanes x 3.2 m, else class default). Never use it as legal ROW.' },
-  zoning: 'NOT VERIFIED. No authoritative zoning layer was obtained for this area.',
+  zoning: 'NOT VERIFIED. Annex-map reading only; see docs/ZONING_VERIFICATION_ATTEMPT.md.',
 };
 fs.mkdirSync('public/data', { recursive: true });
-fs.writeFileSync('public/data/asoke.buildings.geojson', JSON.stringify({ type: 'FeatureCollection', features: buildings }));
-fs.writeFileSync('public/data/asoke.roads.geojson', JSON.stringify({ type: 'FeatureCollection', features: roads }));
-fs.writeFileSync('public/data/asoke.meta.json', JSON.stringify(meta, null, 2));
-console.log(JSON.stringify(meta.counts), fs.statSync('public/data/asoke.buildings.geojson').size, 'bytes buildings');
+fs.writeFileSync('public/data/demo.buildings.geojson', JSON.stringify({ type: 'FeatureCollection', features: buildings }));
+fs.writeFileSync('public/data/demo.roads.geojson', JSON.stringify({ type: 'FeatureCollection', features: roads }));
+fs.writeFileSync('public/data/demo.meta.json', JSON.stringify(meta, null, 2));
+console.log(JSON.stringify(meta.counts), fs.statSync('public/data/demo.buildings.geojson').size, 'bytes buildings');

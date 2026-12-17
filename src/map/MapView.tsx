@@ -8,6 +8,7 @@ import {
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
 import { loadBasemapStyle } from './style';
 import type { PlotRing, SurroundingsMeta } from './types';
+import { DEMO_VIEW } from '../samples';
 
 export interface MapApi {
   startDrawing(): void;
@@ -16,6 +17,7 @@ export interface MapApi {
   setView(mode: '2d' | '3d'): void;
   rotate(deg: number): void;
   hideBuildings(ids: string[]): void;
+  maskFallback(plot: PlotRing | null): void;
   setData(id: LayerId, fc: GeoJSON.FeatureCollection): void;
   setVisible(group: LayerGroup, on: boolean): void;
   setEdgeLabels(items: EdgeLabel[]): void;
@@ -40,6 +42,13 @@ const FILL_COLORS = ['match', ['get', 'heightSource'], 'tag', '#b3bcc9', 'levels
 
 maplibregl.setWorkerUrl(workerUrl);
 
+/** Hide fallback buildings inside the detailed box and any that lie wholly inside the plot (they would be demolished). */
+function fallbackFilter(box: GeoJSON.Polygon, plot: GeoJSON.Polygon | null) {
+  const f: unknown[] = ['all', ['!', ['has', 'hide_3d']], ['!', ['within', box]]];
+  if (plot) f.push(['!', ['within', plot]]);
+  return f as never;
+}
+
 export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const cbs = useRef({ onPlotChange, onReady, onStatus });
@@ -52,13 +61,14 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
     let map: maplibregl.Map | null = null;
     let draw: TerraDraw | null = null;
     let markers: maplibregl.Marker[] = [];
+    let fallbackBox: GeoJSON.Polygon | null = null;
 
     (async () => {
-      const { style, basemapOk } = await loadBasemapStyle();
+      const { style, basemapOk, buildingSource } = await loadBasemapStyle();
       if (disposed || !el.current) return;
       const [w, s, e, n] = meta.bboxLonLat;
       map = new maplibregl.Map({
-        container: el.current, style, center: [(w + e) / 2, (s + n) / 2], zoom: 16.6, pitch: 55, bearing: -25,
+        container: el.current, style, center: DEMO_VIEW, zoom: 17, pitch: 55, bearing: -25,
         maxPitch: 80, canvasContextAttributes: { antialias: true }, attributionControl: false,
       });
       map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -69,10 +79,20 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
         if (!map || disposed) return;
         let dataOk = true;
         try {
-          map.addSource('buildings', { type: 'geojson', data: '/data/asoke.buildings.geojson' });
-          map.addSource('roads', { type: 'geojson', data: '/data/asoke.roads.geojson' });
+          map.addSource('buildings', { type: 'geojson', data: '/data/demo.buildings.geojson' });
+          map.addSource('roads', { type: 'geojson', data: '/data/demo.roads.geojson' });
         } catch { dataOk = false; }
         map.addSource('coverage', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } } });
+        // outside the detailed box: the basemap's own buildings, low detail. OpenMapTiles gives render_height from the OSM height or
+        // levels tag and 5 m when neither exists, so 5 m is shown in a lighter shade as "height unknown". Hidden inside the box (baked data is used there).
+        if (buildingSource) {
+          const box = { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } as GeoJSON.Polygon;
+          map.addLayer({ id: 'fallback-3d', type: 'fill-extrusion', source: buildingSource, 'source-layer': 'building', minzoom: 14, filter: fallbackFilter(box, null), paint: {
+            'fill-extrusion-color': ['case', ['<=', ['coalesce', ['get', 'render_height'], 5], 5], '#e7e9ed', '#d2d6dd'],
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.75, 'fill-extrusion-vertical-gradient': false } });
+          fallbackBox = box;
+        }
         const pxPerM = ['interpolate', ['exponential', 2], ['zoom'], 10, 0.0135, 22, 55.2] as const;
         map.addLayer({ id: 'roads-casing', type: 'line', source: 'roads', layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: { 'line-color': '#9aa3ad', 'line-width': ['*', ['+', ['get', 'widthM'], 1.2], pxPerM as never] } });
@@ -157,8 +177,8 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
           },
           setData: (id, fc) => (map!.getSource(id) as maplibregl.GeoJSONSource).setData(fc),
           setVisible: (g, on) => {
-            const ids: Record<LayerGroup, string[]> = { edges: ['edges-line'], strips: ['strips-fill'], buildable: ['buildable-fill', 'buildable-line'], lane: ['lane-fill'], envelope: ['envelope-3d'], design: ['design-3d'], surroundings: ['buildings-3d'], replaced: ['replaced-3d'] };
-            for (const l of ids[g]) map!.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');
+            const ids: Record<LayerGroup, string[]> = { edges: ['edges-line'], strips: ['strips-fill'], buildable: ['buildable-fill', 'buildable-line'], lane: ['lane-fill'], envelope: ['envelope-3d'], design: ['design-3d'], surroundings: ['buildings-3d', 'fallback-3d'], replaced: ['replaced-3d'] };
+            for (const l of ids[g]) if (map!.getLayer(l)) map!.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');
             if (g === 'edges') for (const m of markers) m.getElement().style.display = on ? '' : 'none';
           },
           zoom: (d) => map!.easeTo({ zoom: map!.getZoom() + d, duration: 250 }),
@@ -180,6 +200,10 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
           },
           setView: (m) => map!.easeTo(m === '2d' ? { pitch: 0, bearing: 0, duration: 600 } : { pitch: 55, bearing: -25, duration: 600 }),
           hideBuildings: (ids) => map!.setFilter('buildings-3d', ids.length ? ['!', ['in', ['get', 'osmId'], ['literal', ids]]] : null),
+          maskFallback: (ring) => {
+            if (!fallbackBox || !map!.getLayer('fallback-3d')) return;
+            map!.setFilter('fallback-3d', fallbackFilter(fallbackBox, ring ? { type: 'Polygon', coordinates: [[...ring, ring[0]]] } : null));
+          },
           rotate: (d) => map!.easeTo({ bearing: map!.getBearing() + d, duration: 400 }),
         };
         (window as unknown as { __bm: unknown }).__bm = { map, draw, api };

@@ -12,7 +12,7 @@ Draw a plot in Bangkok, mark which sides face a road, pick a building type, and 
 - **Three numbers, never confused:** buildable ground (geometry only), FAR allowance (a ceiling), best generated design (not proven optimal).
 - **Two concept designs** (compact tower, wide low-rise, or a mid-rise alternative) with silhouettes, floor-by-floor tables and a 35-rule checklist in four statuses: pass, fail, requires verification, not applicable.
 - **Click a rule, see it on the map.** Selecting a checklist row highlights the restriction it describes.
-- **Real surroundings.** OpenStreetMap buildings and roads for the Asoke area, heights labelled as OSM-reported, from storeys, or estimated. Existing buildings on the plot can be shown as replaced.
+- **Real surroundings.** OpenStreetMap buildings and roads for a 3.2 km strip from Asoke to Ekkamai, with heights labelled as OSM-reported, from storeys, or estimated from type. Elsewhere in Bangkok the basemap's own buildings appear as a clearly labelled low-detail fallback. Existing buildings on the plot can be shown as replaced.
 - **Honest limits.** Zoning is confirmed by the user, never verified. 19 rules that are not modelled are listed, never shown as passed.
 
 | Rule highlight: setback strip | Height envelope | 14-corner stress plot |
@@ -74,8 +74,10 @@ Key choices (full list in `docs/DECISION_LOG.md`): local transverse-Mercator fra
 Rules come from the Bangkok Comprehensive Plan B.E. 2556 as amended by BMA Ordinance B.E. 2569, the Bangkok Building Control Ordinance B.E. 2544, Ministerial Regulations 33/2535 and 55/2543, and MNRE EIA notification B.E. 2566. Each rule has an ID, a citation and a status in `docs/REGULATORY_MATRIX.md`; each check in the app shows its source. Interpretations that nobody has verified, and every numerical tolerance, are in `docs/TOLERANCES_AND_INTERPRETATIONS.md`. The BMA portals could not be reached from the research environment, so the texts were read from secondary copies of the Gazette.
 
 ## Data and attribution
-- **Buildings and roads:** © OpenStreetMap contributors, ODbL 1.0, via Overpass. A snapshot for 13.734–13.742 N, 100.556–100.566 E (Asoke / Sukhumvit, 777 buildings, 403 roads) is baked into `public/data/`; metadata and snapshot date in `asoke.meta.json`. Outside that box no surroundings are shown.
-- **Heights:** only 53 buildings carry an OSM height tag; 263 are derived from storeys × 3.2 m; 461 are estimated from building type. They are not surveyed. Road widths are drawing widths, not legal right-of-way.
+- **Detailed surroundings:** © OpenStreetMap contributors, ODbL 1.0, via Overpass. A snapshot for 13.7315–13.742 N, 100.5555–100.5875 E (Asoke to Thonglor / Ekkamai, 3,795 buildings, 1,042 roads) is baked into `public/data/demo.*`; metadata and snapshot date in `demo.meta.json`.
+- **Heights in the strip:** 63 buildings carry an OSM height tag; 358 are derived from storeys × 3.2 m; **3,374 (89%) are estimated from building type**. They are not surveyed.
+- **Outside the strip (fallback):** the basemap's vector-tile buildings are drawn, with OSM height where tagged and otherwise a 5 m default, shown in a lighter grey as **height unknown**. A notice says so whenever a plot lies wholly or partly outside the strip. Existing buildings under the plot are not listed or removed individually there.
+- Road widths are drawing widths, not legal right-of-way.
 - **Basemap:** OpenFreeMap with © OpenMapTiles data from OpenStreetMap. One combined credit line is shown on the map.
 - Rebuild the baked data with `npm run bake` (needs network).
 
@@ -83,7 +85,8 @@ Rules come from the Bangkok Comprehensive Plan B.E. 2556 as amended by BMA Ordin
 Only `tiles.openfreemap.org` (basemap style and tiles). If it is unreachable the app shows a notice and draws on a plain background; analysis still works. Everything else is bundled. Free public service with no SLA; for production use, self-host tiles.
 
 ## Known limitations
-- One zone (ย.9) and one baked area. Zoning is user-confirmed, never verified.
+- One zone (ย.9). Zoning is user-confirmed, never verified. The primary demo block (Thonglor) reads as ย.9 on the 2556 annex map with about ±250 m placement accuracy and medium confidence; the old Asoke demo does not (it reads พ.5). Evidence: [`docs/ZONING_VERIFICATION_ATTEMPT.md`](docs/ZONING_VERIFICATION_ATTEMPT.md). The 14-corner stress test sits at Asoke and is synthetic.
+- Detailed surroundings cover one strip; elsewhere only low-detail basemap buildings with unknown heights are shown.
 - Not validated against an approved real project. Rules are read from the texts available; see the interpretations list.
 - Rectangular single-building prisms only; two strategies shown at a time; "best generated design" is not an optimum.
 - Not modelled: parking, stairs, lifts, corridors, fire systems, room layouts, structure, basements, water-body setbacks, corner splays, wide-road permissions, planned road lines (no geometry). Listed in the app under Notes and data, never shown as passed.

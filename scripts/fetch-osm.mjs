@@ -1,5 +1,5 @@
 // Fetch raw OSM data (buildings incl. multipolygon relations, roads) for the demo bbox from Overpass.
-// Usage: node scripts/fetch-osm.mjs   -> data/raw/osm-asoke.json
+// Usage: node scripts/fetch-osm.mjs   -> data/raw/osm-demo.json
 import fs from 'node:fs';
 import { BBOX } from './bbox.mjs';
 const UA = 'bangkok-massing-demo/0.1 (plot feasibility research prototype)';
@@ -14,7 +14,7 @@ for (let attempt = 0; attempt < 4 && !ok; attempt++) {
       if (!r.ok) { console.log(ep, r.status); continue; }
       const j = await r.json();
       fs.mkdirSync('data/raw', { recursive: true });
-      fs.writeFileSync('data/raw/osm-asoke.json', JSON.stringify(j));
+      fs.writeFileSync('data/raw/osm-demo.json', JSON.stringify(j));
       console.log('saved', j.elements.length, 'elements; osm3s:', j.osm3s?.timestamp_osm_base);
       ok = true; break;
     } catch (e) { console.log(ep, 'ERR', e.message); }

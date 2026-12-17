@@ -62,9 +62,9 @@ export default function App() {
   const [view3d, setView3d] = useState(true);
   const engine = useEngine();
 
-  useEffect(() => { fetch('/data/asoke.meta.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(setMeta).catch(() => setDataError('The surroundings data could not be loaded. Plot analysis still works, but no neighbouring buildings are shown.')); }, []);
+  useEffect(() => { fetch('/data/demo.meta.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(setMeta).catch(() => setDataError('The surroundings data could not be loaded. Plot analysis still works, but no neighbouring buildings are shown.')); }, []);
   useEffect(() => {
-    fetch('/data/asoke.buildings.geojson').then((r) => r.json()).then((fc) => {
+    fetch('/data/demo.buildings.geojson').then((r) => r.json()).then((fc) => {
       setFootprints(fc.features.map((f: GeoJSON.Feature & { properties: { osmId: string } }) => {
         features.current.set(f.properties.osmId, f);
         const g = f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon;
@@ -139,6 +139,14 @@ export default function App() {
 
   const overlaps = useMemo(() => (plot && valid?.ok ? overlappingFootprints(plot.ring, footprints) : []), [plot, valid, footprints]);
   useEffect(() => { api?.hideBuildings(overlaps.map((o) => o.id)); }, [api, overlaps]);
+  // outside the baked box only the basemap's low-detail buildings exist; say so, and hide those wholly inside the plot
+  const coverage = useMemo(() => {
+    if (!plot || !meta) return 'none' as const;
+    const [w, s, e, n] = meta.bboxLonLat;
+    const out = plot.ring.map((p) => frame.toLonLat(p)).filter(([lo, la]) => lo < w || lo > e || la < s || la > n).length;
+    return out === 0 ? ('inside' as const) : out === plot.ring.length ? ('outside' as const) : ('partial' as const);
+  }, [plot, meta]);
+  useEffect(() => { api?.maskFallback(plot && valid?.ok && coverage !== 'inside' ? plot.ring.map((p) => frame.toLonLat(p)) : null); }, [api, plot, valid, coverage]);
   useEffect(() => {
     const fs = overlaps.map((o) => features.current.get(o.id)).filter((f): f is GeoJSON.Feature => !!f);
     api?.setData('replaced', { type: 'FeatureCollection', features: fs });
@@ -178,7 +186,7 @@ export default function App() {
             <span className="muted small">Stress test (synthetic):</span>
             <div className="row wrap">{SAMPLE_PLOTS.filter((s) => s.kind === 'stress').map((s) => <button key={s.id} className="stress" data-testid={`sample-${s.id}`} onClick={() => startFresh(s.kind, () => api?.setPlot(s.ring.map((p) => frame.toLonLat(p))))} disabled={!api}>{s.label}</button>)}</div>
           </div>
-          {plot ? <PlotStats areaM2={valid && valid.issues.every((i) => i !== 'self-intersecting' && i !== 'too-few-vertices') ? valid.areaM2 : null} perimM={valid?.ok ? perimeter(plot.ring) : null} corners={plot.ring.length} validity={validity} replaced={overlaps.length} kind={kind} /> : <p className="muted small">No plot yet.</p>}
+          {plot ? <PlotStats areaM2={valid && valid.issues.every((i) => i !== 'self-intersecting' && i !== 'too-few-vertices') ? valid.areaM2 : null} perimM={valid?.ok ? perimeter(plot.ring) : null} corners={plot.ring.length} validity={validity} replaced={overlaps.length} kind={kind} coverage={coverage} /> : <p className="muted small">No plot yet.</p>}
         </section>
 
         {plot && valid?.ok && (
@@ -204,6 +212,7 @@ export default function App() {
         {dataError && <div className="map-note" role="alert">{dataError}</div>}
         {api && empty && <div className="empty-hint"><IconLayers /> Draw a plot on the map, or pick a demo plot on the left.</div>}
         {engine.pending && api && <div className="map-chip" data-testid="map-busy" role="status">Updating…</div>}
+        {api && (coverage === 'outside' || coverage === 'partial') && <div className="map-note low" data-testid="coverage-note" role="status"><b>{coverage === 'outside' ? 'Outside the detailed area.' : 'Plot reaches past the detailed area.'}</b> Surroundings there are the basemap's own buildings: heights only where OpenStreetMap has them, lighter grey = height unknown (about 5 m shown). Existing buildings partly under the plot stay visible.</div>}
         {focusNote && <div className="focus-note" data-testid="focus-note">{focusNote}</div>}
 
         <div className="layers" data-testid="layers">
@@ -219,7 +228,8 @@ export default function App() {
               );
             })}
             {space && <p className="muted small">Setbacks and envelope follow {space.label}.</p>}
-            {meta && <p className="muted small leg"><i style={{ background: '#b3bcc9' }} />OSM-reported height <i style={{ background: '#c4cad4' }} />from storeys <i style={{ background: '#d6d9de' }} />estimated ({meta.counts.heightEstimated} of {meta.counts.buildings})</p>}
+            {meta && <p className="muted small leg"><i style={{ background: '#b3bcc9' }} />OSM-reported height <i style={{ background: '#c4cad4' }} />from storeys <i style={{ background: '#d6d9de' }} />estimated from type ({meta.counts.heightEstimated} of {meta.counts.buildings})</p>}
+            <p className="muted small leg"><i style={{ background: '#d2d6dd' }} />Basemap building, OSM height <i style={{ background: '#e7e9ed' }} />Basemap building, height unknown (about 5 m). Outside the detailed area only.</p>
           </>}
         </div>
 

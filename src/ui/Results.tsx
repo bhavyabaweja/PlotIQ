@@ -108,7 +108,7 @@ export function Notes({ notAssessed }: { notAssessed: string[] }) {
         {notAssessed.length > 0 && <p className="muted small">Rule IDs the engine reports as not assessed: {notAssessed.join(', ')}.</p>}
       </details>
       <h3>Data and licences</h3>
-      <p className="small">Buildings and roads: © OpenStreetMap contributors, ODbL 1.0, snapshot baked into this app for the Asoke area. Basemap: OpenFreeMap with OpenMapTiles data. Surrounding heights are OSM-reported, derived from storeys × 3.2 m, or estimated from building type; they are not surveyed.</p>
+      <p className="small">Buildings and roads: © OpenStreetMap contributors, ODbL 1.0, snapshot baked into this app for the Asoke to Thonglor strip. Outside that strip only low-detail basemap buildings are drawn, with height unknown unless OSM tags it. Basemap: OpenFreeMap with OpenMapTiles data. Surrounding heights are OSM-reported, derived from storeys × 3.2 m, or estimated from building type; they are not surveyed.</p>
     </div>
   );
 }

@@ -48,7 +48,8 @@ export function edgeRequirements(plot: Plot, cls: BuildingClass): EdgeRequiremen
       if (inset > 0 && terms.length === 0) terms.push({ ruleId: 'Z14', distM: inset, note: 'land inside the supplied planned road is not buildable' });
       if (cls.regime === 'H') terms.push({ ruleId: 'S8', distM: 6 + inset, note: 'high-rise or extra-large: 6.00 m from public roads (MR 33 ข้อ ๔)' });
     }
-    if (terms.length === 0) terms.push({ ruleId: e.role === 'road' ? 'S1' : 'S6', distM: 0, note: 'no setback required by the modelled rules for this edge' });
+    // O7 (Ordinance 2544 ข้อ ๕๕): open space around the building, 1 m up to 15 m and 2 m above, applies on every side
+    terms.push({ ruleId: 'O7', distM: cls.hTopM > 15 ? 2 : 1, note: cls.hTopM > 15 ? 'open space around a building over 15 m: 2 m' : 'open space around a building up to 15 m: 1 m' });
     const bind = terms.reduce((a, b) => (b.distM > a.distM ? b : a));
     return { edge: i, role: e.role, distM: bind.distM, ruleId: bind.ruleId, terms };
   });

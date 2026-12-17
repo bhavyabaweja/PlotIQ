@@ -32,9 +32,10 @@ describe('golden case 1 (hand calculation, docs/golden/case1.md)', () => {
   it('whole building is 19.2 m to the deck, 20.3 m to the top: low-rise, tall', () => {
     expect(rep.classes[0]).toMatchObject({ regime: 'L', tall: true, storeys: 6, hDeckM: 19.2, hTopM: 20.3 });
   });
-  it('south road setback is ROW/10 = 1.2 m (S3), measured 2.0 m', () => {
-    const c = find(rep.checks, 'S3', { edge: 0 })!;
-    expect(c.limit).toBe(1.2); expect(c.measured).toBe(2); expect(c.status).toBe('pass');
+  it('south road: ROW/10 = 1.2 m (S3) is exceeded by the 2 m open space around a building over 15 m (O7), which binds; measured 2.0 m', () => {
+    const c = find(rep.checks, 'O7', { edge: 0 })!;
+    expect(c.limit).toBe(2); expect(c.measured).toBe(2); expect(c.status).toBe('pass');
+    expect(edgeRequirements(plot, rep.classes[0])[0].terms.find((t) => t.ruleId === 'S3')!.distM).toBeCloseTo(1.2, 9);
   });
   it('neighbour edges need 3 m (building over 9 m): measured 5, 5, 8', () => {
     expect([1, 2, 3].map((e) => find(rep.checks, 'S6', { edge: e })!.measured)).toEqual([5, 8, 5]);
@@ -204,11 +205,12 @@ describe('planned road lines apply only when real geometry is supplied (D-3)', (
   const supplied = plotOf(base, [{ role: 'road', rowM: 12, planned: { a: [-5, 3], b: [45, 3] } }, NB, NB, NB]); // planned boundary 3 m inside
   const none = plotOf(base, [road(12), NB, NB, NB]);
   const cls = candidateClass({ storeys: 6, hDeckM: 19.2, parapetM: 1.1, totalM2: 100, maxFloorM2: 100 });
-  it('without geometry the road edge needs only ROW/10 = 1.2 m', () => expect(edgeRequirements(none, cls)[0].distM).toBeCloseTo(1.2, 9));
+  it('without geometry the road term is only ROW/10 = 1.2 m (O7 adds 2 m for this 20 m building)', () => { const r = edgeRequirements(none, cls)[0]; expect(r.terms.find((t) => t.ruleId === 'S3')!.distM).toBeCloseTo(1.2, 9); expect(r.distM).toBe(2); });
   it('with a planned line 3 m inside, the table uses the planned width 15 m (1.5 m) measured from that line: 4.5 m', () => expect(edgeRequirements(supplied, cls)[0].distM).toBeCloseTo(4.5, 9));
   it('a planned line OUTSIDE the plot edge is ignored', () => {
     const outside = plotOf(base, [{ role: 'road', rowM: 12, planned: { a: [-5, -3], b: [45, -3] } }, NB, NB, NB]);
-    expect(edgeRequirements(outside, cls)[0].distM).toBeCloseTo(1.2, 9);
+    expect(edgeRequirements(outside, cls)[0].terms.find((t) => t.ruleId === 'S3')!.distM).toBeCloseTo(1.2, 9);
+    expect(edgeRequirements(outside, cls)[0].terms.some((t) => t.ruleId === 'Z14')).toBe(false);
   });
   it('the independent validator reaches the same requirement', () => {
     const d = designOf('office', [prism('b', [rect(6, 7, 34, 25)], 6)]);

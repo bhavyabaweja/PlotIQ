@@ -142,6 +142,30 @@ Format: **D-n**, date, decision, why, rejected alternatives, evidence, status. S
 ### D-30 Which copy of the docs is canonical
 - `docs/` in this repository is canonical. The older copies under `C:\GeneralMachines\research\` are working drafts.
 
+### D-31 M4 rules: what is checked separately, and what a status means
+- **Separate checks, never one verdict:** fire lane capacity (S9), free frontage (S18), frontage geometry (S10 `frontage`), road continuity (S10 `continuity`, a user fact), building line (S14), permeable space beside the lane (Z12), lane versus planting (S17), spacing (O7, S7). Each has its own status and its own validator counterpart.
+- **High-rise and extra-large rules follow each building's own class** (D-28): in a two-building design only the tall building gets S8-S11, S18 and E8 (tested).
+- **O7 is a setback term on every edge.** The generator found a 1.6 m road gap (ROW/10) that O7 forbids for buildings over 15 m. Fixed in `edgeRequirements`, mirrored in the validator, tests updated.
+- **A user "yes" is never a verification.** Hotel gate, road network, continuity: "requires verification" with "not independently verified". A user "no" can fail a design (hotel above 80 rooms with both tests denied; continuity denied; second road too narrow).
+- **EIA is per design.** A triggered EIA is an obligation, so "requires verification", not "fail" (departs from the matrix's pass/fail wording, because a design needing an EIA is not invalid).
+- **Hotel gate bands:** estimated rooms 72 to 80 are within 10% of the gate, so an estimate cannot clear them. Exactly 80 rooms is "no gate" (strictly more than 80) but still inside the band.
+- All interpretations and tolerances: `docs/TOLERANCES_AND_INTERPRETATIONS.md`.
+
+### D-32 Generator: three strategies, two shown, none forced
+- **Strategies:** *Compact tower* (high-rise regime, tallest floor count the 2:1 limit and the open-space, fire-lane and building-line rules allow), *Garden mid-rise* (most floors under a 23 m roof deck, footprint deliberately 55% of the largest allowed so open space is generous), *Wide low-rise* (4 floors, largest footprint the rules allow). Masses are rectangles aligned to a road edge, slid against the road, because a concept massing should read as a building and because it makes the area rules closed-form.
+- **Selection:** build all three; keep the most different pair that is *distinct* (height differs by 25% or footprint by 30%); show two. If the tower is infeasible the pair is two low-rise designs and the reason is printed. If only one design is feasible, only that one is shown with the others' reasons. If none, nothing is invented: each strategy lists the rules that block it.
+- **Every shown design passed two implementations:** the production evaluator (no `fail`) and the independent validator (no disagreement). If they ever disagree the candidate is discarded and the reason recorded.
+- **Not a maximiser (user priority):** one footprint per strategy, no search over shapes. A tower is the best of the floor counts that fit. Theoretical FAR allowance (7 x site) and the achievable floor area are reported separately, with the limiting rules named per design (buildable ground, open space, FAR, lane, height limit, deliberate choices).
+- **Deliberate choices that cap area:** low-rise strategies stay under 10,000 m2 so they do not become extra-large (which would add 6 m setbacks, a fire lane and frontage rules). On big plots this makes them smaller than the FAR would allow, and the report says so.
+- **Cost:** 20 to 400 ms per plot in tests.
+
+### D-33 Tolerances and interpretations are documented in one place
+- `docs/TOLERANCES_AND_INTERPRETATIONS.md` lists every numerical tolerance (value, location, reason) and every regulatory interpretation that nobody has verified. The UI assumptions list is generated from the same items in M6.
+
+### D-34 Boolean robustness
+- `polygon-clipping` can throw "Unable to complete output ring" on near-degenerate input (found with a 10 km probe band mixed with metre-scale coordinates). Probe bands are now sized to the plot, and every boolean retries once with inputs snapped and nudged by 0.1 mm before raising.
+- The fire-lane buffer is built from the union outline, simplified within 3 mm and buffered by r + 3 mm. This cut a worst-case buffer from 2.7 s to tens of ms without ever making the buffer smaller than the true one.
+
 ## Assumptions list (to display in the UI)
 1. Zone is ย.9 and the user confirmed the sub-area.
 2. Ground is flat; ground and road level equal 0.

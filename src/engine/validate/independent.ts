@@ -239,7 +239,8 @@ export function validateIndependently(plot: Plot, design: Design, share: 'reside
         if (inset > 0 && need.d === inset) need = { id: 'Z14', d: inset };
         if (regimeH && 6 + inset > need.d) need = { id: 'S8', d: 6 + inset };
       }
-      if (need.d === 0) { out.push({ key: `${e.role === 'road' ? 'S1' : 'S6'}|${b.id}|${i}`, status: 'not_applicable' }); return; }
+      const o7 = top > 15 ? 2 : 1; // open space around buildings applies on every side
+      if (o7 > need.d) need = { id: 'O7', d: o7 };
       let m = Infinity;
       for (const f of b.floors) for (const r of f.rings as P[][]) m = Math.min(m, ringToSeg(r, a, c));
       out.push({ key: `${need.id}|${b.id}|${i}`, status: m >= need.d - 0.0005 ? 'pass' : 'fail', measured: m });

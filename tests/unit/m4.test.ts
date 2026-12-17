@@ -152,6 +152,12 @@ describe('hotel gate (Z4) and EIA (E1/E2/E3) are evaluated for each design', () 
     const hot = designOf('hotel', [prism('c', [rect(10, 10, 40, 30)], 8)]);
     expect(pick(runBoth(plot, hot).checks, 'E2')!.message).toMatch(/EIA report required/); expect(pick(runBoth(plot, hot).checks, 'E1')).toBeUndefined();
   });
+  it('the 80-unit threshold itself: 79 estimated units is "close to", 80 is "required" (inclusive), judged on units not area', () => {
+    const condo = (m2: number) => designOf('condo', [prism('c', [rect(10, 10, 60, 10 + m2 / 50)], 1)]);
+    const at = (m2: number) => pick(runBoth(plot, condo(m2)).checks, 'E1')!;
+    expect(unitsEstimate('condo', 3500)).toBe(80); expect(unitsEstimate('condo', 3498)).toBe(79);
+    expect(at(3500).message).toMatch(/EIA report required/); expect(at(3498).message).toMatch(/close to/);
+  });
   it('near an EIA threshold the estimate cannot rule it out (15% of 4,000 m2)', () => {
     const near = designOf('condo', [prism('c', [rect(10, 10, 35, 32)], 6)]); // 3,300 m2, 75 estimated units
     const r = pick(runBoth(plot, near).checks, 'E1')!; expect(r.status).toBe('requires_verification'); expect(r.message).toMatch(/close to/);

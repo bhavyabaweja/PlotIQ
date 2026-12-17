@@ -10,3 +10,7 @@ export function unitsEstimate(type: 'condo' | 'hotel' | 'office', totalM2: numbe
   const p = PROGRAMME[type];
   return Math.floor((p.efficiency * totalM2) / p.unitM2);
 }
+
+/** Storey heights (floor to floor) per type: configurable assumptions, not legal values (user decision). */
+export const FLOOR_HEIGHT_M = { condo: 3.2, hotel: 3.3, office: 3.8 } as const;
+export const PARAPET_M = 1.1;

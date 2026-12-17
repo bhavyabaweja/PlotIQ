@@ -1,0 +1,30 @@
+# Requirement-by-requirement review (M7)
+
+Brief as recorded at the start of the assignment. Status: **Works** (demonstrated), **Partial** (works with a stated gap), **Unverified** (cannot be shown from here). Evidence points to tests (`tests/…`), docs or screenshots (`docs/screenshots-m7/`).
+
+| # | Requirement | Status | Evidence and gaps |
+|---|---|---|---|
+| 1 | Plot drawn on a map, any shape | **Works** | Terra Draw polygon editing; concave L, U, 5-side, 14-corner plots in `tests/unit/plan.test.ts`, `tests/unit/generate.test.ts`, screenshots 05/08. Self-crossing, under 100 m² and over 100,000 m² are rejected with a message. **Gap:** corner dragging was exercised with simulated pointer events and API-driven plots, not by hand. |
+| 2 | Zone | **Partial** | Single zone ย.9, as the assignment allows ("one zone"). The user confirms it; confirmation resets when the plot moves more than 25 m or a new plot is started. No zoning layer exists, so the tool cannot verify (D-24). |
+| 3 | Road the plot faces | **Works** | Per-side Road/Neighbour with ROW 1–100 m, validated; starting assumption flagged. Multiple roads use the stricter reading (D-3). Planned-road lines are not supplied, so not applied. |
+| 4 | Building type | **Works** | Condominium, hotel, office change the floor heights, open-space share, hotel and EIA gates, and the designs (browser test C; `tests/unit/m4.test.ts`). |
+| 5 | Applicable rules: FAR, open space, setbacks, height | **Works** | Each shown with measured value, limit, citation and status in the grouped checklist; matrix in `docs/REGULATORY_MATRIX.md`. **Unverified:** legal correctness against BMA practice and against an approved real project (nothing was available to compare). Interpretations: `docs/TOLERANCES_AND_INTERPRETATIONS.md`. |
+| 6 | Allowed buildable space | **Works** | Setback strips, buildable ground, 2:1 envelope and fire lane drawn; strips + buildable = plot area (`plan.test.ts`); region slop 2 mm conservative; Clipper2 failure fixtures. |
+| 7 | At least two concept designs | **Partial** | Two distinct designs on plots that allow them (tower plus low-rise, or two low-rise when a tower is blocked). With one or none feasible, the app says so and lists the binding rules instead of inventing designs (`generate.test.ts`). Designs are single rectangular prisms. |
+| 8 | Each design has a pass/fail checklist | **Works** | Four statuses only; roll-up never a plain pass because zoning is unverified. Each design passes production and independent validator; invalid variants fail in both (`generate.test.ts`). |
+| 9 | Accurate to the real plot outline | **Works** | Millimetre grid, exact areas, local frame replacing UTM (area error ~0.01%). Containment tolerance 1 mm. |
+| 10 | Each rule visibly changes the buildable space | **Partial** | Setbacks, open space around buildings, height plane and fire lane are visible, and selecting a checklist row highlights its restriction (setback strip per side, height envelope, fire lane, building-line band, open ground). Rules with no geometry (EIA, hotel gate, use) cannot be shown on the map and are not. |
+| 11 | Floor areas add up | **Works** | Floors tab sums rounded per-floor areas to the total shown everywhere; FAR checked exactly; `plan.test.ts` re-evaluates displayed numbers. Display rounding is 0.1 m². |
+| 12 | Plot in 3D among real surrounding buildings and roads | **Partial** | 777 OSM buildings and 403 roads for the Asoke box only; heights: 53 OSM-reported, 263 from storeys, 461 estimated, shown in three muted shades. Outside the box nothing is drawn. Existing buildings on the plot can be shown as "replaced". |
+| 13 | Live updates, no reload | **Works** | Web Worker, 90 ms debounce, stale answers discarded (`protocol.test.ts`, browser test A: 30 edits became 1 request). Typical 30–400 ms; the 14-corner stress plot took 0.3 s in Node and about 3 s in headless Chrome under software rendering. |
+| 14 | Smooth and client-ready | **Partial** | Professional layout, loading, empty, error and recalculating states, keyboard operable, axe-core scan clean after fixes. Judged visually at 1366×768, 1440×900, 1600×1000 in Chrome only. **Unverified:** Firefox, Safari, touch, screen readers, GPU-less machines. |
+| 15 | Live public link | **Pending** | Deployment needs the owner's Vercel login (`vercel login`). |
+| 16 | Repository | **Pending** | Local git history (milestone commits); no remote configured. |
+| 17 | One-pager, transcripts, setup answers, best project, about you | **Pending, the candidate's own** | Not written by the agent. This session's transcript is Part 4 material. |
+
+## Remaining issues
+- Zone is user-confirmed only; no authoritative layer.
+- Nothing validated against an approved real project.
+- Single baked area; single-building rectangular designs.
+- Chrome tested only; hand-dragging of corners untested.
+- Basemap relies on a free public tile service.

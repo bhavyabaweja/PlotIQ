@@ -176,6 +176,18 @@ Format: **D-n**, date, decision, why, rejected alternatives, evidence, status. S
 - **Generator speed:** the first browser test of a 14-corner plot took 2.4 s: the tower search rebuilt the 2:1 envelope for every floor count. It now builds it once and tries at most 8 floor counts (lowest, highest, even steps): 0.3 s. Still not a maximiser (D-32).
 - **Wording:** zone box says "Confirmed by you, not verified"; the roll-up chip is never "pass"; "FAR allowance" and "best achievable" are always shown together.
 
+### D-36 M7 product-quality decisions
+- **Name and tone:** PlotIQ, "Bangkok Development Feasibility". Wording that avoids over-claiming: "Best generated design" (not proven optimal), "No feasible design found" (the three strategies tried failed; not a proof), "OSM-reported height".
+- **Three-step number flow:** buildable ground (geometry) -> FAR allowance (ceiling) -> best generated design, always together, so the envelope, the FAR ceiling and real designs are not confused.
+- **Rule-to-map highlight:** selecting a checklist row draws the restriction it describes (setback strip on the side, height envelope boosted, fire-lane band, 20 m building-line band, open ground). Rules with no geometry draw only the design outline.
+- **Existing buildings on the plot** are hidden as demolished, counted, and can be shown (orange) with a layer toggle.
+- **Zoning confirmation is per place:** cleared when a new plot is started or the plot centroid moves more than 25 m from where it was confirmed; cannot be given before a plot exists.
+- **Starting road assumption** (longest side, ROW 16 m) is shown as a visible notice until the user edits any side; ROW presets and 1-100 m validation.
+- **Displayed floor area reconciles:** each floor is shown to 0.1 m² and every total on screen is the sum of those values. Rule checks keep exact areas.
+- **Surroundings muted** (three grey shades by height source) so the design is the only saturated mass; one attribution line (OSM ODbL, OpenFreeMap, OpenMapTiles) with the style's own copy removed.
+- **Performance:** map libraries in separate chunks and the map loaded lazily; layers panel collapsed below 1500 px width; side panels collapse to give the map the full width.
+- **Bugs found by the audit:** lazy-loaded MapLibre CSS overrode the map's absolute positioning (blank map); hidden panels broke grid placement; Terra Draw threw when a half-drawn polygon was cleared.
+
 ## Assumptions list (to display in the UI)
 1. Zone is ย.9 and the user confirmed the sub-area.
 2. Ground is flat; ground and road level equal 0.

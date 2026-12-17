@@ -1,105 +1,158 @@
 import { useState } from 'react';
 import { bannerText } from '../engine/evaluate';
-import type { PlanOutcome, GeneratedDesign, Metrics } from '../engine/generate/generate';
-import type { BuildingType, Floor } from '../engine/model/types';
+import type { GeneratedDesign, PlanOutcome } from '../engine/generate/generate';
+import type { BuildingType, CheckResult, Floor } from '../engine/model/types';
 import { unitsEstimate } from '../engine/rules/programme';
 import { ASSUMPTIONS } from './assumptions';
-import { Checklist, StatusChip } from './Checklist';
-import { fmt0, fmt1, m, m2, pct } from './format';
+import { Checklist, StatusChip, checkKey } from './Checklist';
+import { fmt1, m, m2, pct } from './format';
+import { IconWarn, Silhouette } from './icons';
+import { NOT_ASSESSED } from './notAssessed';
 
 const ringArea = (r: [number, number][]) => Math.abs(r.reduce((a, p, i) => a + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0)) / 2;
 export const floorArea = (f: Floor) => f.rings.reduce((s, r) => s + ringArea(r), 0);
+const r1 = (v: number) => Math.round(v * 10) / 10;
+/** Area of one floor as displayed (0.1 m²). Every total on screen is the sum of these, so the numbers reconcile exactly. */
+export const floorShown = (f: Floor) => r1(floorArea(f));
+export const gfaShown = (g: GeneratedDesign) => r1(g.design.buildings.flatMap((b) => b.floors).reduce((s, f) => s + floorShown(f), 0));
 const LETTER = ['A', 'B'];
+const DESCRIPTOR: Record<string, string> = { tower: 'Tall and compact, more open ground', garden: 'Mid-rise just under 23 m, generous open space', wide: 'Low and wide, maximum footprint' };
 
-function Headline({ siteM2, outcome, shown }: { siteM2: number; outcome: PlanOutcome; shown: Metrics | null }) {
-  const best = outcome.achievable.bestGfaM2;
+function Funnel({ siteM2, outcome, buildableM2, maxFloors, best, nSides }: { siteM2: number; outcome: PlanOutcome; buildableM2: number | null; maxFloors: number | null; best: number; nSides: number }) {
+  const th = outcome.theoretical.gfaM2;
   return (
-    <div className="headline" data-testid="headline">
-      <div><span>Plot area</span><b data-testid="h-site">{m2(siteM2)}</b></div>
-      <div><span>FAR allowance (7 × plot)</span><b data-testid="h-theory">{m2(outcome.theoretical.gfaM2)}</b></div>
-      <div><span>Best achievable here</span><b data-testid="h-best">{best > 0 ? m2(best) : 'none'}</b>{best > 0 && <i>{pct(100 * outcome.achievable.shareOfTheoretical)} of allowance</i>}</div>
-      {shown && <div className="sel"><span>Selected design</span><b data-testid="h-gfa">{m2(shown.gfaM2)}</b><i>FAR {fmt1(shown.far)} of 7 · {pct((100 * shown.gfaM2) / outcome.theoretical.gfaM2)} used</i></div>}
+    <section aria-label="From plot to design" className="funnel" data-testid="headline">
+      <p className="plot-line"><b data-testid="h-site">{m2(siteM2)}</b> plot · {nSides} sides</p>
+      <div className="steps3">
+        <div className="tile"><span className="tl">1 · Buildable ground</span><b data-testid="h-buildable">{buildableM2 === null ? '–' : m2(buildableM2)}</b><i>after setbacks{maxFloors ? ` · 2:1 limit allows up to ${maxFloors} floors` : ''}. Geometry only.</i></div>
+        <div className="tile"><span className="tl">2 · FAR allowance</span><b data-testid="h-theory">{m2(th)}</b><i>FAR 7 × plot. A ceiling, not a design.</i></div>
+        <div className={`tile ${best > 0 ? "hl" : ""}`}><span className="tl">3 · Best generated design</span><b data-testid="h-best">{best > 0 ? m2(best) : 'none found'}</b><i>{best > 0 ? `${pct((100 * best) / th)} of the allowance. Not proven optimal.` : 'The three strategies tried all failed.'}</i></div>
+      </div>
+    </section>
+  );
+}
+
+function Cards({ designs, selected, onSelect, theory, siteM2 }: { designs: GeneratedDesign[]; selected: string; onSelect(id: string): void; theory: number; siteM2: number }) {
+  return (
+    <div className="cards" role="group" aria-label="Generated designs">
+      {designs.map((g, i) => {
+        const on = g.design.id === selected, gfa = gfaShown(g);
+        return (
+          <button key={g.design.id} className={`card ${on ? 'on' : ''}`} onClick={() => onSelect(g.design.id)} aria-pressed={on} data-testid={`pick-${i}`}>
+            <span className="card-top"><span className="dl">{LETTER[i]}</span><Silhouette strategy={g.strategy} /></span>
+            <b className="card-name">{g.design.name}</b>
+            <small className="card-desc">{DESCRIPTOR[g.strategy]}</small>
+            <span className="card-num">{m2(gfa)}</span>
+            <span className="card-sub">{pct((100 * gfa) / theory)} of FAR allowance</span>
+            <span className="pills"><i>{g.metrics.floors} floors</i><i>{m(g.metrics.topHeightM)}</i><i>{pct((100 * g.metrics.footprintM2) / siteM2)} footprint</i><i>{pct(g.metrics.openSpacePct)} open</i></span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function Compare({ designs, selected, onSelect, siteM2, type, theory }: { designs: GeneratedDesign[]; selected: string; onSelect(id: string): void; siteM2: number; type: BuildingType; theory: number }) {
-  const rows: { label: string; get(g: GeneratedDesign): string; hint?: string }[] = [
+function Compare({ designs, selected, siteM2, type, theory }: { designs: GeneratedDesign[]; selected: string; siteM2: number; type: BuildingType; theory: number }) {
+  const rows: { label: string; get(g: GeneratedDesign): string }[] = [
     { label: 'Floors', get: (g) => String(g.metrics.floors) },
     { label: 'Roof deck / top', get: (g) => `${m(g.metrics.deckHeightM)} / ${m(g.metrics.topHeightM)}` },
-    { label: 'Footprint', get: (g) => `${m2(g.metrics.footprintM2)} (${pct((100 * g.metrics.footprintM2) / siteM2)} of plot)` },
-    { label: 'Floor area', get: (g) => m2(g.metrics.gfaM2) },
-    { label: 'FAR used', get: (g) => `${fmt1(g.metrics.far)} of 7 (${pct((100 * g.metrics.gfaM2) / theory)})` },
+    { label: 'Footprint', get: (g) => `${m2(g.metrics.footprintM2)} (${pct((100 * g.metrics.footprintM2) / siteM2)})` },
+    { label: 'Floor area', get: (g) => m2(gfaShown(g)) },
+    { label: 'FAR used', get: (g) => `${fmt1(gfaShown(g) / siteM2)} of 7 (${pct((100 * gfaShown(g)) / theory)})` },
     { label: 'Open space', get: (g) => `${m2(g.metrics.openSpaceM2)} (${pct(g.metrics.openSpacePct)})` },
-    { label: type === 'hotel' ? 'Rooms (estimate)' : type === 'condo' ? 'Units (estimate)' : 'Class', get: (g) => (type === 'office' ? (g.metrics.regime === 'H' ? 'High-rise rules' : 'Under 23 m') : String(unitsEstimate(type, g.metrics.gfaM2))) },
+    { label: type === 'hotel' ? 'Rooms (est.)' : type === 'condo' ? 'Units (est.)' : 'Class', get: (g) => (type === 'office' ? (g.metrics.regime === 'H' ? 'High-rise rules' : 'Under 23 m') : String(unitsEstimate(type, g.metrics.gfaM2))) },
     { label: 'Fire lane', get: (g) => (g.metrics.regime === 'H' ? m2(g.metrics.fireLaneM2) : 'not required') },
     { label: 'Checks', get: (g) => { const c = g.report.checks; return `${c.filter((x) => x.status === 'fail').length} fail · ${c.filter((x) => x.status === 'requires_verification').length} verify`; } },
   ];
   return (
-    <table className="compare" data-testid="compare">
-      <thead><tr><th />{designs.map((g, i) => (
-        <th key={g.design.id}><button className={g.design.id === selected ? 'on' : ''} data-testid={`pick-${i}`} onClick={() => onSelect(g.design.id)} aria-pressed={g.design.id === selected}>
-          <span className="dl">{LETTER[i]}</span>{g.design.name}<small>{g.metrics.regime === 'H' ? 'High-rise rules' : 'Low-rise rules'}</small></button></th>))}</tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.label}><th>{r.label}</th>{designs.map((g) => <td key={g.design.id} className={g.design.id === selected ? 'sel' : ''}>{r.get(g)}</td>)}</tr>)}</tbody>
-    </table>
+    <details className="compare-box" data-testid="compare">
+      <summary>Compare in detail</summary>
+      <table className="compare">
+        <thead><tr><th scope="col"><span className="sr">Measure</span></th>{designs.map((g, i) => <th scope="col" key={g.design.id}>{LETTER[i]} · {g.design.name}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.label}><th scope="row">{r.label}</th>{designs.map((g) => <td key={g.design.id} className={g.design.id === selected ? 'sel' : ''}>{r.get(g)}</td>)}</tr>)}</tbody>
+      </table>
+    </details>
   );
 }
 
 function Floors({ g, siteM2 }: { g: GeneratedDesign; siteM2: number }) {
   const floors = g.design.buildings.flatMap((b) => b.floors).sort((a, b) => b.level - a.level);
   let cum = 0; const cumBy = new Map<number, number>();
-  for (const f of [...floors].reverse()) { cum += floorArea(f); cumBy.set(f.level, cum); }
+  for (const f of [...floors].reverse()) { cum = r1(cum + floorShown(f)); cumBy.set(f.level, cum); }
   return (
-    <table className="floors" data-testid="floors">
-      <thead><tr><th>Floor</th><th>Slab top</th><th>Area</th><th>Running total</th></tr></thead>
-      <tbody>{floors.map((f) => <tr key={f.level}><td>{f.level}</td><td>{m(f.z1M)}</td><td>{m2(floorArea(f))}</td><td>{m2(cumBy.get(f.level)!)}</td></tr>)}</tbody>
-      <tfoot><tr><td colSpan={2}>Total, {floors.length} floors</td><td data-testid="floors-total">{m2(cum)}</td><td>{pct((100 * cum) / (7 * siteM2))} of the FAR allowance</td></tr></tfoot>
-    </table>
+    <div>
+      <table className="floors" data-testid="floors">
+        <thead><tr><th scope="col">Floor</th><th scope="col">Slab top</th><th scope="col">Area</th><th scope="col">Running total</th></tr></thead>
+        <tbody>{floors.map((f) => <tr key={f.level}><td>{f.level}</td><td>{m(f.z1M)}</td><td>{floorShown(f).toLocaleString('en-GB', { minimumFractionDigits: 1 })} m²</td><td>{cumBy.get(f.level)!.toLocaleString('en-GB', { minimumFractionDigits: 1 })} m²</td></tr>)}</tbody>
+        <tfoot><tr><td colSpan={2}>Total, {floors.length} floors</td><td data-testid="floors-total">{cum.toLocaleString('en-GB', { minimumFractionDigits: 1 })} m²</td><td>{pct((100 * cum) / (7 * siteM2))} of allowance</td></tr></tfoot>
+      </table>
+      <p className="muted small">Areas are shown to 0.1 m². Every total on this page is the sum of these rounded floor areas, so they reconcile. The rule checks use exact areas.</p>
+    </div>
   );
 }
 
-export function Results({ outcome, siteM2, type, selectedId, onSelect, edgeLabel, stale }: {
-  outcome: PlanOutcome; siteM2: number; type: BuildingType; selectedId: string | null; onSelect(id: string): void; edgeLabel(i: number): string; stale: boolean;
+export function Notes({ notAssessed }: { notAssessed: string[] }) {
+  return (
+    <div className="assume" data-testid="assumptions">
+      <h3>How to read the numbers</h3>
+      <ol className="read">
+        <li><b>Buildable ground</b> is what the setbacks leave of the plot, and the 2:1 height limit cuts it down with height. It is geometry only.</li>
+        <li><b>FAR allowance</b> is 7 × plot area, the most floor area the FAR permits. Real designs rarely reach it, because open space, setbacks, height and fire access all take room.</li>
+        <li><b>Generated designs</b> are concept massings that pass every modelled rule. "Best generated design" is the larger of the two shown, not a proven maximum.</li>
+      </ol>
+      <h3>Assumptions</h3>
+      <dl>{ASSUMPTIONS.map((a) => <div key={a.head}><dt>{a.head}</dt><dd>{a.body}</dd></div>)}</dl>
+      <details className="na" data-testid="not-assessed">
+        <summary>Not assessed ({NOT_ASSESSED.length}) · never shown as passed</summary>
+        <ul>{NOT_ASSESSED.map((n) => <li key={n.id}><b>{n.id}</b> {n.title}<small>{n.why}</small></li>)}</ul>
+        {notAssessed.length > 0 && <p className="muted small">Rule IDs the engine reports as not assessed: {notAssessed.join(', ')}.</p>}
+      </details>
+      <h3>Data and licences</h3>
+      <p className="small">Buildings and roads: © OpenStreetMap contributors, ODbL 1.0, snapshot baked into this app for the Asoke area. Basemap: OpenFreeMap with OpenMapTiles data. Surrounding heights are OSM-reported, derived from storeys × 3.2 m, or estimated from building type; they are not surveyed.</p>
+    </div>
+  );
+}
+
+export function Results({ outcome, siteM2, nSides, type, selectedId, onSelect, edgeLabel, stale, buildableM2, maxFloors, focusKey, focusNote, onFocus }: {
+  outcome: PlanOutcome; siteM2: number; nSides: number; type: BuildingType; selectedId: string | null; onSelect(id: string): void; edgeLabel(i: number): string; stale: boolean;
+  buildableM2: number | null; maxFloors: number | null; focusKey: string | null; focusNote: string | null; onFocus(c: CheckResult | null): void;
 }) {
-  const [tab, setTab] = useState<'checks' | 'floors' | 'assume'>('checks');
+  const [tab, setTab] = useState<'checks' | 'floors' | 'notes'>('checks');
   const sel = outcome.designs.find((d) => d.design.id === selectedId) ?? outcome.designs[0] ?? null;
   const one = outcome.designs.length === 1, none = outcome.designs.length === 0;
+  const best = Math.max(0, ...outcome.designs.map(gfaShown));
+  void checkKey;
   return (
-    <div className={stale ? 'results stale' : 'results'}>
-      <Headline siteM2={siteM2} outcome={outcome} shown={sel?.metrics ?? null} />
+    <div className={stale ? 'results stale' : 'results'} aria-busy={stale}>
+      <Funnel siteM2={siteM2} outcome={outcome} buildableM2={buildableM2} maxFloors={maxFloors} best={best} nSides={nSides} />
       {(one || none) && (
-        <div className={`callout ${none ? 'bad' : 'warn'}`} data-testid="explain">
-          <b>{none ? 'No feasible concept design on this plot' : 'Only one feasible concept design'}</b>
+        <div className={`callout ${none ? 'bad' : 'warn'}`} data-testid="explain" role="note">
+          <b><IconWarn /> {none ? 'No feasible design found' : 'Only one feasible design found'}</b>
           <ul>{outcome.explanation.map((e, i) => <li key={i}>{e}</li>)}</ul>
         </div>
       )}
-      {!none && <Compare designs={outcome.designs} selected={sel!.design.id} onSelect={onSelect} siteM2={siteM2} type={type} theory={outcome.theoretical.gfaM2} />}
+      {!none && <>
+        <h2 className="sec">Generated designs</h2>
+        <Cards designs={outcome.designs} selected={sel!.design.id} onSelect={onSelect} theory={outcome.theoretical.gfaM2} siteM2={siteM2} />
+        <Compare designs={outcome.designs} selected={sel!.design.id} siteM2={siteM2} type={type} theory={outcome.theoretical.gfaM2} />
+      </>}
       {sel && (
         <>
           <div className="why" data-testid="why">
-            <div><b>What limits {sel.design.name}</b><ul>{sel.limitedBy.map((l, i) => <li key={i}>{l}</li>)}</ul></div>
+            <b>What limits {sel.design.name}</b>
+            <ul>{sel.limitedBy.map((l, i) => <li key={i}>{l}</li>)}</ul>
             {outcome.designs.length === 2 && <p className="muted small">{outcome.explanation[0]}</p>}
           </div>
-          <div className="rollup" data-testid="rollup"><StatusChip s={sel.report.rollup} /> <span>{bannerText(sel.report)}</span></div>
-          <nav className="tabs">
-            {([['checks', `Checklist (${sel.report.checks.length})`], ['floors', 'Floors'], ['assume', 'Assumptions']] as const).map(([id, l]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`tab-${id}`}>{l}</button>)}
-          </nav>
-          {tab === 'checks' && <Checklist checks={sel.report.checks} edgeLabel={edgeLabel} />}
+          <div className="rollup" data-testid="rollup"><StatusChip s={sel.report.rollup} /> <span>{bannerText(sel.report)} Zoning is confirmed by you, not verified.</span></div>
+          <div className="tabs" role="tablist" aria-label="Details">
+            {([['checks', `Checklist · ${sel.report.checks.length}`], ['floors', 'Floors'], ['notes', 'Notes and data']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`tab-${id}`}>{l}</button>)}
+          </div>
+          {tab === 'checks' && <Checklist checks={sel.report.checks} edgeLabel={edgeLabel} focusKey={focusKey} focusNote={focusNote} onFocus={onFocus} />}
           {tab === 'floors' && <Floors g={sel} siteM2={siteM2} />}
-          {tab === 'assume' && <Assumptions notAssessed={sel.report.notAssessed} />}
+          {tab === 'notes' && <Notes notAssessed={sel.report.notAssessed} />}
         </>
       )}
-      {none && <Assumptions notAssessed={[]} />}
+      {none && <Notes notAssessed={[]} />}
     </div>
   );
 }
-
-export function Assumptions({ notAssessed }: { notAssessed: string[] }) {
-  return (
-    <div className="assume" data-testid="assumptions">
-      <dl>{ASSUMPTIONS.map((a) => <div key={a.head}><dt>{a.head}</dt><dd>{a.body}</dd></div>)}</dl>
-      {notAssessed.length > 0 && <p className="muted small">Rules in the matrix not assessed yet and never shown as passed: {notAssessed.join(', ')}.</p>}
-    </div>
-  );
-}
-void fmt0;

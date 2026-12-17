@@ -20,9 +20,13 @@ export interface MapApi {
   setVisible(group: LayerGroup, on: boolean): void;
   setEdgeLabels(items: EdgeLabel[]): void;
   fitPlot(ring: PlotRing): void;
+  zoom(delta: number): void;
+  resetNorth(): void;
+  setFocus(fc: GeoJSON.FeatureCollection, boost: 'envelope' | 'lane' | null): void;
+  getView(): { pitch: number; bearing: number };
 }
-export type LayerId = 'edges' | 'strips' | 'buildable' | 'lane' | 'envelope' | 'design';
-export type LayerGroup = 'edges' | 'strips' | 'buildable' | 'lane' | 'envelope' | 'design' | 'surroundings';
+export type LayerId = 'edges' | 'strips' | 'buildable' | 'lane' | 'envelope' | 'design' | 'focus' | 'replaced';
+export type LayerGroup = 'edges' | 'strips' | 'buildable' | 'lane' | 'envelope' | 'design' | 'surroundings' | 'replaced';
 export interface EdgeLabel { at: [number, number]; text: string; role: 'road' | 'neighbour'; onClick(): void }
 interface Props {
   meta: SurroundingsMeta | null;
@@ -31,7 +35,8 @@ interface Props {
   onStatus(s: { basemapOk: boolean; dataOk: boolean; message?: string }): void;
 }
 
-const FILL_COLORS = ['match', ['get', 'heightSource'], 'tag', '#8fa4c0', 'levels', '#a9b9cf', '#d9c9a8'] as const;
+// muted greys so the proposed development stands out; three shades keep the height source readable
+const FILL_COLORS = ['match', ['get', 'heightSource'], 'tag', '#b3bcc9', 'levels', '#c4cad4', '#d6d9de'] as const;
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -56,12 +61,9 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
         container: el.current, style, center: [(w + e) / 2, (s + n) / 2], zoom: 16.6, pitch: 55, bearing: -25,
         maxPitch: 80, canvasContextAttributes: { antialias: true }, attributionControl: false,
       });
-      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-      map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
-      map.addControl(new maplibregl.AttributionControl({
-        compact: false,
-        customAttribution: `Surroundings: ${meta.attribution} · Basemap: OpenFreeMap © OpenMapTiles data from OpenStreetMap`,
-      }), 'bottom-right');
+      map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+      // one attribution line: the ODbL credit for OSM data and the basemap credits (OpenFreeMap, OpenMapTiles)
+      map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>' }), 'bottom-right');
 
       map.on('load', async () => {
         if (!map || disposed) return;
@@ -80,18 +82,21 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
           paint: { 'line-color': '#c2410c', 'line-width': 2, 'line-dasharray': [3, 2] } });
         map.addLayer({ id: 'buildings-3d', type: 'fill-extrusion', source: 'buildings', paint: {
           'fill-extrusion-color': FILL_COLORS as never, 'fill-extrusion-height': ['get', 'heightM'], 'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.92, 'fill-extrusion-vertical-gradient': true } });
+          'fill-extrusion-opacity': 0.8, 'fill-extrusion-vertical-gradient': false } });
 
         const empty = { type: 'FeatureCollection', features: [] } as GeoJSON.FeatureCollection;
-        for (const id of ['edges', 'strips', 'buildable', 'lane', 'envelope', 'design']) map.addSource(id, { type: 'geojson', data: empty });
+        for (const id of ['edges', 'strips', 'buildable', 'lane', 'envelope', 'design', 'focus', 'replaced']) map.addSource(id, { type: 'geojson', data: empty });
         map.addLayer({ id: 'strips-fill', type: 'fill', source: 'strips', paint: { 'fill-color': '#dc2626', 'fill-opacity': 0.34 } });
         map.addLayer({ id: 'buildable-fill', type: 'fill', source: 'buildable', paint: { 'fill-color': '#16a34a', 'fill-opacity': 0.4 } });
         map.addLayer({ id: 'buildable-line', type: 'line', source: 'buildable', paint: { 'line-color': '#15803d', 'line-width': 2, 'line-dasharray': [2, 1.5] } });
         map.addLayer({ id: 'lane-fill', type: 'fill', source: 'lane', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.5 } });
+        map.addLayer({ id: 'replaced-3d', type: 'fill-extrusion', source: 'replaced', paint: { 'fill-extrusion-color': '#b45309', 'fill-extrusion-height': ['get', 'heightM'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.55 } });
         map.addLayer({ id: 'edges-line', type: 'line', source: 'edges', layout: { 'line-cap': 'round' }, paint: {
           'line-color': ['match', ['get', 'role'], 'road', '#d97706', '#475569'], 'line-width': ['match', ['get', 'role'], 'road', 6, 3.5] } });
         map.addLayer({ id: 'design-3d', type: 'fill-extrusion', source: 'design', paint: {
           'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.97, 'fill-extrusion-vertical-gradient': false } });
+        map.addLayer({ id: 'focus-fill', type: 'fill', source: 'focus', filter: ['==', ['get', 'kind'], 'fill'], paint: { 'fill-color': '#facc15', 'fill-opacity': 0.55 } });
+        map.addLayer({ id: 'focus-line', type: 'line', source: 'focus', filter: ['==', ['get', 'kind'], 'line'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111827', 'line-width': 4, 'line-dasharray': [1.2, 1] } });
         // translucent envelope is drawn after the design so it tints it instead of hiding it (extrusions write depth)
         map.addLayer({ id: 'envelope-3d', type: 'fill-extrusion', source: 'envelope', paint: {
           'fill-extrusion-color': '#6366f1', 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.16 } });
@@ -130,11 +135,13 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
         });
         draw.on('change', (_ids, type) => { if (type === 'update' || type === 'delete') emit(); });
 
+        // leave any half-drawn polygon first, then clear; Terra Draw throws if an in-progress feature is deleted twice
+        const resetDraw = () => { try { draw!.setMode('select'); } catch { /* already in select mode */ } try { draw!.clear(); } catch { /* nothing to clear */ } };
         const api: MapApi = {
-          startDrawing: () => { for (const f of draw!.getSnapshot()) draw!.removeFeatures([f.id as string]); cbs.current.onPlotChange(null); draw!.setMode('polygon'); },
-          clearPlot: () => { draw!.clear(); draw!.setMode('select'); cbs.current.onPlotChange(null); },
+          startDrawing: () => { resetDraw(); cbs.current.onPlotChange(null); draw!.setMode('polygon'); },
+          clearPlot: () => { resetDraw(); cbs.current.onPlotChange(null); },
           setPlot: (ring) => {
-            draw!.clear();
+            resetDraw();
             const r9 = (v: number) => Math.round(v * 1e9) / 1e9; // Terra Draw rejects more than 9 decimals
             ring = ring.map((p) => [r9(p[0]), r9(p[1])]);
             const res = draw!.addFeatures([{ type: 'Feature', properties: { mode: 'polygon' }, geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]]] } }]);
@@ -150,15 +157,23 @@ export default function MapView({ meta, onPlotChange, onReady, onStatus }: Props
           },
           setData: (id, fc) => (map!.getSource(id) as maplibregl.GeoJSONSource).setData(fc),
           setVisible: (g, on) => {
-            const ids: Record<LayerGroup, string[]> = { edges: ['edges-line'], strips: ['strips-fill'], buildable: ['buildable-fill', 'buildable-line'], lane: ['lane-fill'], envelope: ['envelope-3d'], design: ['design-3d'], surroundings: ['buildings-3d'] };
+            const ids: Record<LayerGroup, string[]> = { edges: ['edges-line'], strips: ['strips-fill'], buildable: ['buildable-fill', 'buildable-line'], lane: ['lane-fill'], envelope: ['envelope-3d'], design: ['design-3d'], surroundings: ['buildings-3d'], replaced: ['replaced-3d'] };
             for (const l of ids[g]) map!.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none');
             if (g === 'edges') for (const m of markers) m.getElement().style.display = on ? '' : 'none';
+          },
+          zoom: (d) => map!.easeTo({ zoom: map!.getZoom() + d, duration: 250 }),
+          resetNorth: () => map!.easeTo({ bearing: 0, duration: 400 }),
+          getView: () => ({ pitch: map!.getPitch(), bearing: map!.getBearing() }),
+          setFocus: (fc, boost) => {
+            (map!.getSource('focus') as maplibregl.GeoJSONSource).setData(fc);
+            map!.setPaintProperty('envelope-3d', 'fill-extrusion-opacity', boost === 'envelope' ? 0.42 : 0.16);
+            map!.setPaintProperty('lane-fill', 'fill-opacity', boost === 'lane' ? 0.9 : 0.5);
           },
           setEdgeLabels: (items) => {
             for (const m of markers) m.remove();
             markers = items.map((it) => {
               const d = document.createElement('button');
-              d.className = `edge-label ${it.role}`; d.textContent = it.text; d.title = 'Click to switch between road and neighbour';
+              d.className = `edge-label ${it.role}`; d.textContent = it.text; d.title = 'Click to switch between road and neighbour'; d.setAttribute('aria-label', `${it.text}. Side ${it.text.split(' ')[0]} is a ${it.role}; press to switch it`);
               d.onclick = (e) => { e.stopPropagation(); it.onClick(); };
               return new maplibregl.Marker({ element: d }).setLngLat(it.at).addTo(map!);
             });

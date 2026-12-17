@@ -7,13 +7,14 @@ export const TYPES: { id: BuildingType; label: string }[] = [{ id: 'condo', labe
 
 const edgeLen = (r: Pt[], i: number) => Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
 
-export function ZoneBox({ zone, onChange }: { zone: ZoneState; onChange(z: ZoneState): void }) {
+export function ZoneBox({ zone, onChange, resetNote, canConfirm }: { zone: ZoneState; onChange(z: ZoneState): void; resetNote: boolean; canConfirm: boolean }) {
   const ok = zone.confirmation === 'user-confirmed';
   return (
-    <section className={`zone ${ok ? 'confirmed' : ''}`} data-testid="zone-box">
+    <section className={`zone ${ok ? 'confirmed' : ''}`} data-testid="zone-box" aria-label="Zoning confirmation">
       <div className="zone-head"><b>Zone ย.9</b><span className="chip">{ok ? 'Confirmed by you · not verified' : 'Not confirmed'}</span></div>
-      <p>{ok ? 'You say this plot lies in zone ย.9. The tool has no zoning layer and cannot check it.' : 'This tool applies the rules of zone ย.9 only. Confirm the plot is in that zone, from the BMA zoning map or a land-use certificate.'}</p>
-      <label className="check"><input type="checkbox" data-testid="zone-confirm" checked={ok} onChange={(e) => onChange({ ...zone, confirmation: e.target.checked ? 'user-confirmed' : 'unconfirmed' })} /> I confirm this plot is in zone ย.9</label>
+      <p>{ok ? 'You say this plot is in zone ย.9. PlotIQ has no zoning layer and cannot check it.' : 'PlotIQ applies the rules of zone ย.9 only. Check the BMA zoning map or a land-use certificate, then confirm.'}</p>
+      {resetNote && !ok && <p className="warn-text" role="status">The plot moved to a new location, so your confirmation was cleared. Confirm the zone again.</p>}
+      <label className="check"><input type="checkbox" data-testid="zone-confirm" disabled={!canConfirm} checked={ok} onChange={(e) => onChange({ ...zone, confirmation: e.target.checked ? 'user-confirmed' : 'unconfirmed' })} /> This plot is in zone ย.9{!canConfirm && <span className="muted small"> (choose a plot first)</span>}</label>
     </section>
   );
 }
@@ -22,24 +23,40 @@ export function Seg<T extends string>({ value, options, onChange, testid }: { va
   return <div className="seg" role="group" data-testid={testid}>{options.map((o) => <button key={o.id} type="button" className={o.id === value ? 'on' : ''} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{o.label}</button>)}</div>;
 }
 
-export function EdgeTable({ plot, onChange, issues }: { plot: PlotInput; onChange(edges: EdgeSpec[]): void; issues: string[] }) {
+export const ROW_MIN = 1, ROW_MAX = 100;
+const PRESETS = [6, 8, 12, 16, 20, 30];
+export const rowError = (e: EdgeSpec): string | null => (e.role !== 'road' ? null : e.rowM === undefined || Number.isNaN(e.rowM) ? 'Enter the road width.' : e.rowM < ROW_MIN || e.rowM > ROW_MAX ? `Between ${ROW_MIN} and ${ROW_MAX} m.` : null);
+
+export function EdgeTable({ plot, onChange, assumed }: { plot: PlotInput; onChange(edges: EdgeSpec[]): void; assumed: boolean }) {
   const set = (i: number, e: EdgeSpec) => onChange(plot.edges.map((x, k) => (k === i ? e : x)));
+  const road = plot.edges.findIndex((e) => e.role === 'road');
   return (
     <div className="edges" data-testid="edge-table">
+      {assumed && (
+        <div className="assumed" data-testid="assumed-road" role="note">
+          <b>Starting assumption</b>
+          <span>{road >= 0 ? `Side ${road + 1} (the longest) is a public road, ROW ${plot.edges[road].rowM} m.` : 'No road side set.'} Change it below to match your plot.</span>
+        </div>
+      )}
       {plot.ring.map((_, i) => {
         const e = plot.edges[i] ?? { role: 'neighbour' as const };
-        const bad = e.role === 'road' && !(e.rowM && e.rowM > 0);
+        const err = rowError(e);
         return (
-          <div className="edge-row" key={i}>
-            <span className="edge-n">{i + 1}</span>
-            <span className="edge-len">{fmt1(edgeLen(plot.ring, i))} m</span>
-            <div className="edge-ctl"><Seg value={e.role} options={[{ id: 'road', label: 'Road' }, { id: 'neighbour', label: 'Neighbour' }]}
-              onChange={(role) => set(i, role === 'road' ? { role, rowM: e.rowM ?? 12 } : { role })} />
-            {e.role === 'road' && <label className={`row-in ${bad ? 'bad' : ''}`}>ROW <input type="number" min={1} max={100} step={0.5} data-testid={`row-${i}`} value={e.rowM ?? ''} onChange={(ev) => set(i, { role: 'road', rowM: ev.target.value === '' ? undefined : Number(ev.target.value) })} /> m</label>}</div>
+          <div className={`edge-row ${e.role}`} key={i}>
+            <span className="edge-n" aria-hidden="true">{i + 1}</span>
+            <span className="edge-len"><span className="sr">Side {i + 1}, </span>{fmt1(edgeLen(plot.ring, i))} m</span>
+            <div className="edge-ctl">
+              <Seg value={e.role} options={[{ id: 'road', label: 'Road' }, { id: 'neighbour', label: 'Neighbour' }]} onChange={(role) => set(i, role === 'road' ? { role, rowM: e.rowM ?? 12 } : { role })} />
+              {e.role === 'road' && <>
+                <label className={`row-in ${err ? 'bad' : ''}`}>Road width (ROW) <input type="number" inputMode="decimal" min={ROW_MIN} max={ROW_MAX} step={0.5} data-testid={`row-${i}`} aria-invalid={!!err} aria-describedby={err ? `rowerr-${i}` : undefined}
+                  value={e.rowM ?? ''} onChange={(ev) => set(i, { role: 'road', rowM: ev.target.value === '' ? undefined : Number(ev.target.value) })} /> m</label>
+                <span className="presets" role="group" aria-label={`Common road widths for side ${i + 1}`}>{PRESETS.map((v) => <button key={v} type="button" className={e.rowM === v ? 'on' : ''} onClick={() => set(i, { role: 'road', rowM: v })}>{v}</button>)}</span>
+                {err && <span className="warn-text" id={`rowerr-${i}`} role="alert">{err}</span>}
+              </>}
+            </div>
           </div>
         );
       })}
-      {issues.length > 0 && <p className="warn-text">{issues.join(' ')}</p>}
     </div>
   );
 }
@@ -64,14 +81,15 @@ export function FactsBox({ facts, type, onChange }: { facts: Facts; type: Buildi
   );
 }
 
-export function PlotStats({ areaM2, perimM, corners, validity, overlaps }: { areaM2: number | null; perimM: number | null; corners: number; validity: string | null; overlaps: number }) {
+export function PlotStats({ areaM2, perimM, corners, validity, replaced, kind }: { areaM2: number | null; perimM: number | null; corners: number; validity: string | null; replaced: number; kind: 'demo' | 'stress' | 'drawn' }) {
   return (
     <div className="kv" data-testid="stats">
+      {kind !== 'drawn' && <div className={`kind ${kind}`} data-testid="plot-kind">{kind === 'stress' ? 'Synthetic stress-test plot. Not a real parcel.' : 'Demo plot: a made-up shape on open ground, not a real parcel.'}</div>}
       <div><span>Area</span><b data-testid="area">{areaM2 === null ? '–' : m2(areaM2)}</b></div>
       <div><span>Perimeter</span><b>{perimM === null ? '–' : `${fmt1(perimM)} m`}</b></div>
       <div><span>Corners</span><b>{corners}</b></div>
-      {validity && <div className="bad-line" data-testid="validity">{validity}</div>}
-      {overlaps > 0 && <div className="note" data-testid="overlap">{overlaps} existing building{overlaps > 1 ? 's' : ''} on the plot are hidden on the map, as if cleared.</div>}
+      {validity && <div className="bad-line" data-testid="validity" role="alert">{validity}</div>}
+      {replaced > 0 && <div className="note" data-testid="overlap">{replaced} existing OSM building{replaced > 1 ? 's' : ''} stand on this plot and are treated as demolished. Use the Layers panel to see them.</div>}
     </div>
   );
 }

@@ -267,11 +267,11 @@ function explain(c: Ctx, chosen: GeneratedDesign[], built: GeneratedDesign[], at
     out.push(`${a.design.name} against ${b.design.name}: ${r1(A.topHeightM)} m against ${r1(B.topHeightM)} m to the top, footprint ${Math.round(A.footprintM2)} m2 against ${Math.round(B.footprintM2)} m2, floor area ${Math.round(A.gfaM2)} m2 against ${Math.round(B.gfaM2)} m2, open space ${Math.round(A.openSpaceM2)} m2 against ${Math.round(B.openSpaceM2)} m2.`);
     if (!attempts.find((x) => x.strategy === 'tower')?.built) out.push(`No high-rise was possible, so both designs are low-rise: ${attempts.find((x) => x.strategy === 'tower')!.reasons[0] ?? ''}`);
   } else if (chosen.length === 1) {
-    out.push(`Only one feasible concept was found, so only one is shown: ${chosen[0].design.name}.`);
+    out.push(`Only one feasible design found, so only one is shown: ${chosen[0].design.name}.`);
     const others = attempts.filter((x) => x.strategy !== chosen[0].strategy);
     for (const o of others) out.push(`${STRATEGY_NAME[o.strategy]}: ${o.built ? 'feasible but too similar to the one shown (less than 25% different in height and less than 30% in footprint)' : o.reasons.join(' ')}`);
   } else {
-    out.push('No feasible concept design was found for this plot, so none is shown. Binding constraints:');
+    out.push('No feasible design found. The three strategies tried (tower, garden mid-rise, wide low-rise) all fail on this plot, so none is shown. This is not a proof that no design exists. Binding constraints:');
     for (const o of attempts) out.push(`${STRATEGY_NAME[o.strategy]}: ${o.reasons.join(' ') || 'no reason recorded'}`);
   }
   if (chosen.length) out.push(`The FAR alone would allow ${Math.round(theoretical)} m2 of floor area. The most these designs achieve is ${Math.round(Math.max(...chosen.map((g) => g.metrics.gfaM2)))} m2 (${Math.round((100 * Math.max(...chosen.map((g) => g.metrics.gfaM2))) / theoretical)}%). Why: ${[...new Set(chosen.flatMap((g) => g.limitedBy))].join('; ')}.`);

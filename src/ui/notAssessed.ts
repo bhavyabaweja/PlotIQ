@@ -1,0 +1,22 @@
+// Rules and data this version does not assess. Never shown as passed (D-14). Source: docs/REGULATORY_MATRIX.md.
+export const NOT_ASSESSED: { id: string; title: string; why: string }[] = [
+  { id: 'Z5', title: 'Retail above 5,000 m² gate', why: 'Not relevant to condominium, hotel or office.' },
+  { id: 'Z8', title: 'Station distance, platform to plot boundary', why: 'No station geometry; you state it as a fact for hotels.' },
+  { id: 'Z10', title: 'FAR across later subdivision of the parcel', why: 'Needs the parcel history.' },
+  { id: 'Z13', title: 'Roadside planted strip and canal strips', why: 'Needs the list of affected roads and canals.' },
+  { id: 'Z14', title: 'Planned-road land use', why: 'Needs real planned-road geometry (none supplied).' },
+  { id: 'S5', title: 'Small-residence exemption', why: 'Concept designs are larger than the exemption.' },
+  { id: 'S15', title: 'Water-body setback', why: 'No water geometry; sides cannot be tagged as water.' },
+  { id: 'S16', title: 'Corner splay at road corners', why: 'Not modelled yet.' },
+  { id: 'H2', title: 'Two roads of unequal width: use the wider road', why: 'The stricter reading is used instead.' },
+  { id: 'H3', title: 'Corner plot with unequal roads', why: 'The stricter reading is used instead.' },
+  { id: 'H4', title: 'Road of 80 m or more within 100 m', why: 'Rare; flagged only.' },
+  { id: 'H7', title: 'Planned-road line as road boundary for height', why: 'Needs real planned-road geometry (none supplied).' },
+  { id: 'N1', title: 'Zone of a specific plot', why: 'No authoritative machine-readable zoning layer: you confirm it.' },
+  { id: 'N2', title: 'True right-of-way and planned road lines', why: 'OSM has no right-of-way: you enter it.' },
+  { id: 'N3', title: 'Heights of neighbouring buildings', why: 'OSM heights are sparse; many are estimates.' },
+  { id: 'N4', title: 'Deed boundaries, easements, ownership', why: 'Out of scope.' },
+  { id: 'N5', title: 'How BMA counts parking and basements toward FAR', why: 'No text found; all modelled floors count.' },
+  { id: 'N6', title: 'Amendments after the texts read', why: 'Gazette not searchable from here.' },
+  { id: 'N7', title: 'Whether a design would be approved', why: 'Reviewers use judgement and documents the tool lacks.' },
+];

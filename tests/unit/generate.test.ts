@@ -127,7 +127,7 @@ describe('infeasible and partly feasible plots explain their binding constraints
     const o = generateDesigns(p, ZONE_OK, 'condo');
     expect(o.designs).toHaveLength(0); expect(o.achievable.bestGfaM2).toBe(0);
     expect(o.attempts.every((a) => !a.built && a.reasons.length > 0)).toBe(true);
-    expect(o.explanation.join(' ')).toMatch(/No feasible concept design/); expect(o.explanation.join(' ')).toMatch(/6 m clear of every plot edge/);
+    expect(o.explanation.join(' ')).toMatch(/No feasible design found/); expect(o.explanation.join(' ')).toMatch(/6 m clear of every plot edge/);
   });
   it('a hotel whose user denies both the station and the road test cannot be offered above 80 rooms: the gate (Z4) is named, nothing invalid is emitted', () => {
     const o = generateDesigns(std, ZONE_OK, 'hotel', { stationWithin500m: false, roadNetworkQualifies: false });

@@ -19,6 +19,8 @@ export async function loadBasemapStyle(): Promise<{ style: StyleSpecification; b
     if (!r.ok) throw new Error(String(r.status));
     const style = (await r.json()) as StyleSpecification;
     style.layers = style.layers.filter((l) => !/^building/.test(l.id));
+    // the app shows one combined credit line (OSM ODbL, OpenFreeMap, OpenMapTiles); drop the style's own copy so it is not repeated
+    for (const src of Object.values(style.sources)) if ('attribution' in src) delete (src as { attribution?: string }).attribution;
     return { style, basemapOk: true };
   } catch {
     return { style: FALLBACK, basemapOk: false };

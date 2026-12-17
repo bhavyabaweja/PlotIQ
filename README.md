@@ -1,25 +1,70 @@
-# Bangkok plot feasibility and 3D massing (work in progress)
+# PlotIQ · Bangkok Development Feasibility
 
-Browser tool: draw a plot in Bangkok, see it in 3D among real surrounding buildings and roads, and (in later milestones) get the applicable rules, buildable space and compliant concept designs for zone ย.9.
+Draw a plot in Bangkok, mark which sides face a road, pick a building type, and PlotIQ shows the rules of **zone ย.9** that apply, the ground and height the rules leave you, and two concept massings with a pass/fail checklist. Everything recalculates live in the browser.
 
-**Status: M0 + M1 done.** Map, real surroundings, plot drawing and editing, exact metric area. The regulatory and geometry engine is not built yet.
+> **Zoning limitation.** PlotIQ applies the rules of zone **ย.9 only** and has **no zoning layer**. The user confirms that the plot is in ย.9; the tool never verifies it, and the confirmation is cleared when the plot moves to a new place. No result is ever "compliant", "legal" or "approved". Concept studies only.
 
 ## Run
 ```powershell
 npm install
-npm run dev        # http://127.0.0.1:5173
-npm test           # engine unit tests
-npm run build
+npm run dev          # http://localhost:5173
+npm test             # 199 tests, about a minute
+npm run build        # type-check + production build into dist/
+npm run preview      # serve dist/ locally
 ```
+Node 20 or newer. No API keys. At run time the page fetches basemap tiles from `tiles.openfreemap.org` (see "External dependencies").
 
-## What is real and what is not
-- **Surroundings:** OpenStreetMap, pre-baked for the box 13.734-13.742 N, 100.556-100.566 E (Asoke/Sukhumvit). Snapshot date and counts are in `public/data/asoke.meta.json` and shown in the app. Only about 41% of buildings carry a height or storeys tag; the rest are **estimated from building type** and drawn in a different colour.
-- **Road widths** are drawing widths from tags, lanes or class defaults. They are not legal right-of-way.
-- **Zoning is NOT verified.** No authoritative zoning layer was reachable. The demo assumes zone ย.9; the user must confirm any real plot.
-- **Not validated** against an approved real-world project.
+## How to use it
+1. **Plot.** Draw on the map, or pick a demo plot (made-up shapes) or the synthetic stress test. Drag corners, click an orange midpoint to add one, right-click a corner to delete it.
+2. **Sides and roads.** Each side is Road or Neighbour; roads need a right-of-way (ROW, full road width). A new plot starts with its longest side as a 16 m road, flagged as a starting assumption. Click a numbered label on the map to switch a side.
+3. **Building type.** Condominium, hotel or office. Optional site facts (second road, station distance) are your statements and are never shown as verified.
+4. **Read the numbers.** 1 Buildable ground (geometry), 2 FAR allowance (7 × plot, a ceiling), 3 Best generated design (not proven optimal).
+5. **Compare** designs A and B, switch the 3D view, open the checklist (grouped by topic) and select a rule to see its restriction on the map.
 
-## Layout
-`src/engine` pure TypeScript, no UI imports. `src/map` MapLibre and Terra Draw. `scripts` data fetch and bake. `docs` research, regulatory matrix, technical plan, decision log.
+## Architecture
+```
+src/engine        pure TypeScript, no UI, runs in Node tests and in the worker
+  geo/            local metric frame, mm-grid snapping, exact area, regions (polygon-clipping), setback erosion
+  zone/ya9.ts     every zone constant with its source
+  rules/          classification, setbacks, M4 gates (fire lane, frontage, hotel, EIA), registry of rule IDs + citations
+  envelope/       2:1 height plane
+  feasible.ts     buildable space per building class, floor by floor
+  evaluate.ts     production evaluator -> checks, figures, roll-up
+  validate/       independent second implementation (shares only types) used to cross-check
+  generate/       three massing strategies, pair selection, explanations
+  plan.ts         the one function the Web Worker runs
+src/worker        worker entry and request-id protocol (only the newest answer is applied)
+src/state         worker hook, plot/side editing state
+src/map           MapLibre + Terra Draw, layer data, rule-to-map highlight
+src/ui            panels, checklist, results
+docs/             research, regulatory matrix, technical plan, decision log, tolerances, requirement checklist
+tests/            unit, property, golden fixtures
+```
+Key choices (full list in `docs/DECISION_LOG.md`): local transverse-Mercator frame instead of UTM (D-22); integer-millimetre geometry with exact BigInt area tests (D-22); `polygon-clipping` plus our own edge capsules after Clipper2-js proved up to 69 mm too generous (D-26); a continuous 2:1 height plane, stepped slices for drawing only (D-25); per-building classification (D-28); an independent validator that must agree with production on every generated design (D-32).
 
-## Attribution
-Surroundings © OpenStreetMap contributors (ODbL 1.0). Basemap OpenFreeMap, © OpenMapTiles, data from OpenStreetMap.
+## Testing
+- **199 tests.** Hand-computed rule cases with both sides of each threshold, random-plot property tests, golden Clipper2 failure cases (`tests/golden/`), generator soundness on 60 random concave plots, and deliberately invalid designs that both implementations must reject.
+- **Differential check.** Every design shown has zero failures in the production evaluator and no disagreement with the independent validator.
+- **Mutation checks** run by hand: changing a threshold (hotel gate, EIA units, frontage, fire lane, S14, O7, FAR, setback distances, 23 m) makes tests fail.
+- **Browser checks** (Chrome, 1366×768, 1440×900, 1600×1000; dev server and production build): rapid input, building-type changes, design switching, impossible plots, validation, accessibility scan (axe-core). Screenshots in `docs/screenshots-m7/`.
+- **Not tested:** Firefox, Safari, touch devices, screen readers, hand-dragging Terra Draw corners (simulated events only).
+
+## Regulatory sources
+Rules come from the Bangkok Comprehensive Plan B.E. 2556 as amended by BMA Ordinance B.E. 2569, the Bangkok Building Control Ordinance B.E. 2544, Ministerial Regulations 33/2535 and 55/2543, and MNRE EIA notification B.E. 2566. Each rule has an ID, a citation and a status in `docs/REGULATORY_MATRIX.md`; each check in the app shows its source. Interpretations that nobody has verified, and every numerical tolerance, are in `docs/TOLERANCES_AND_INTERPRETATIONS.md`. The BMA portals could not be reached from the research environment, so the texts were read from secondary copies of the Gazette.
+
+## Data and attribution
+- **Buildings and roads:** © OpenStreetMap contributors, ODbL 1.0, via Overpass. A snapshot for 13.734–13.742 N, 100.556–100.566 E (Asoke / Sukhumvit, 777 buildings, 403 roads) is baked into `public/data/`; metadata and snapshot date in `asoke.meta.json`. Outside that box no surroundings are shown.
+- **Heights:** only 53 buildings carry an OSM height tag; 263 are derived from storeys × 3.2 m; 461 are estimated from building type. They are not surveyed. Road widths are drawing widths, not legal right-of-way.
+- **Basemap:** OpenFreeMap with © OpenMapTiles data from OpenStreetMap. One combined credit line is shown on the map.
+- Rebuild the baked data with `npm run bake` (needs network).
+
+## External dependencies at run time
+Only `tiles.openfreemap.org` (basemap style and tiles). If it is unreachable the app shows a notice and draws on a plain background; analysis still works. Everything else is bundled. Free public service with no SLA; for production use, self-host tiles.
+
+## Known limitations
+- One zone (ย.9) and one baked area. Zoning is user-confirmed, never verified.
+- Not validated against an approved real project. Rules are read from the texts available; see the interpretations list.
+- Rectangular single-building prisms only; two strategies shown at a time; "best generated design" is not an optimum.
+- Not modelled: parking, stairs, lifts, corridors, fire systems, room layouts, structure, basements, water-body setbacks, corner splays, wide-road permissions, planned road lines (no geometry). Listed in the app under Notes and data, never shown as passed.
+- Floor heights (3.2 / 3.3 / 3.8 m) and the 1.1 m parapet are assumptions. Unit and room counts are estimates.
+- Chrome-class desktop browsers with WebGL. Mobile is not designed for.

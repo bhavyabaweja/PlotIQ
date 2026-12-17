@@ -19,9 +19,9 @@ Draw a plot in Bangkok, mark which sides face a road, pick a building type, and 
 |---|---|---|
 | ![](docs/screenshots/02-rule-highlight-setback.png) | ![](docs/screenshots/03-rule-highlight-height-envelope.png) | ![](docs/screenshots/04-stress-test-14-corners.png) |
 
-| No feasible design (explained) | Empty state |
-|---|---|
-| ![](docs/screenshots/05-no-feasible-design.png) | ![](docs/screenshots/06-empty-state.png) |
+| No feasible design (explained) | Empty state | Outside the detailed area (labelled fallback) |
+|---|---|---|
+| ![](docs/screenshots/05-no-feasible-design.png) | ![](docs/screenshots/06-empty-state.png) | ![](docs/screenshots/07-outside-detailed-area.png) |
 
 > **Zoning limitation.** PlotIQ applies the rules of zone **ย.9 only** and has **no zoning layer**. The user confirms that the plot is in ย.9; the tool never verifies it, and the confirmation is cleared when the plot moves to a new place. No result is ever "compliant", "legal" or "approved". Concept studies only.
 
